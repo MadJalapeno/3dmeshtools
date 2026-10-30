@@ -47,3 +47,15 @@ meshtools3d/
                         text.py, common.py (recent files, drag and drop, report branding)
 tests/                  python -m pytest tests
 ```
+
+## Development
+
+```
+python -m pip install -r requirements-dev.txt
+python -m pytest tests                       # core tests (no window needed)
+RUN_GUI_TESTS=1 python -m pytest tests -m gui   # also open the real windows (needs a display)
+```
+
+Every push runs the tests on GitHub Actions (`.github/workflows/tests.yml`): the core tests
+on Windows, macOS and Linux with Python 3.10 and 3.13, a pyflakes check, and a smoke test
+that opens both windows on Linux under a virtual display.
