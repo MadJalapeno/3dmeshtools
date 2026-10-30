@@ -76,8 +76,8 @@ def run_task(parent, label, fn, cancellable=False, title="Working", freeze=None)
         if freeze is not None:
             freeze.setUpdatesEnabled(True)
         QtWidgets.QApplication.restoreOverrideCursor()
-        pd.close()
-        pd.deleteLater()
+        pd.reset()
+        pd.close()  # not deleted by hand: Qt frees it with the window (see ButtonRow)
     if task.cancelled:
         return None
     if task.error is not None:
@@ -147,8 +147,8 @@ def run_process(parent, label, cmd, env=None, title="Working"):
                     proc.kill()
     finally:
         QtWidgets.QApplication.restoreOverrideCursor()
-        pd.close()
-        pd.deleteLater()
+        pd.reset()
+        pd.close()  # not deleted by hand: Qt frees it with the window (see ButtonRow)
     reader.join(2)
     if cancelled:
         return None

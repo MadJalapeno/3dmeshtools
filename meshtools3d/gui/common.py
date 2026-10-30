@@ -9,6 +9,102 @@ MESH_SUFFIXES = (".stl", ".ply", ".obj")
 
 
 # ---------------------------------------------------------------------------------------
+# The row of context buttons in the bottom strip
+# ---------------------------------------------------------------------------------------
+
+
+class ButtonRow:
+    """
+    A fixed pool of buttons that are relabelled, shown and hidden - never deleted.
+    (Deleting and recreating them on every update crashed PySide6 on quit on macOS:
+    widgets already freed by Qt were freed again during shutdown.)
+    """
+
+    def __init__(self, layout):
+        self.layout = layout
+        self.buttons = []
+
+    def _button(self, i):
+        while len(self.buttons) <= i:
+            b = QtWidgets.QPushButton()
+            b.setFocusPolicy(QtCore.Qt.NoFocus)
+            b._slot = None
+            b.clicked.connect(lambda _=False, b=b: b._slot and b._slot())
+            self.layout.addWidget(b)
+            self.buttons.append(b)
+        return self.buttons[i]
+
+    def set(self, specs):
+        """specs: (label, slot, primary?[, tooltip])"""
+        for i, spec in enumerate(specs):
+            label, slot, primary = spec[:3]
+            b = self._button(i)
+            b.setText(label)
+            b._slot = slot
+            b.setToolTip(spec[3] if len(spec) > 3 and spec[3] else "")
+            if b.property("primary") != bool(primary):
+                b.setProperty("primary", bool(primary))
+                b.style().unpolish(b)
+                b.style().polish(b)
+            b.show()
+        for b in self.buttons[len(specs):]:
+            b._slot = None
+            b.hide()
+
+
+# ---------------------------------------------------------------------------------------
+# Errors: show them and keep a log, instead of failing silently
+# ---------------------------------------------------------------------------------------
+
+
+def log_path():
+    return Path.home() / "3dmeshtools-errors.log"
+
+
+def install_error_handler(app_name):
+    """
+    Any error inside the window is shown in a dialog and appended to a log file in your
+    home folder, instead of only going to a Terminal that may not be open.
+    """
+    import datetime
+    import platform
+    import sys
+    import traceback
+
+    from .. import __version__
+
+    busy = {"on": False}
+
+    def hook(etype, value, tb):
+        text = "".join(traceback.format_exception(etype, value, tb))
+        try:
+            with open(log_path(), "a", encoding="utf-8") as f:
+                f.write(f"\n=== {datetime.datetime.now():%Y-%m-%d %H:%M:%S}  {app_name}"
+                        f" {__version__}  Python {platform.python_version()}"
+                        f"  {platform.platform()} ===\n{text}")
+        except OSError:
+            pass
+        sys.__stderr__.write(text)
+        if busy["on"] or QtWidgets.QApplication.instance() is None:
+            return
+        busy["on"] = True
+        try:
+            box = QtWidgets.QMessageBox()
+            box.setIcon(QtWidgets.QMessageBox.Warning)
+            box.setWindowTitle(app_name)
+            box.setText(f"Something went wrong:\n\n{value}")
+            box.setInformativeText(f"The details are saved in {log_path()} - please send"
+                                   " that file if you report the problem.")
+            box.setDetailedText(text)
+            box.exec_() if hasattr(box, "exec_") else box.exec()
+        finally:
+            busy["on"] = False
+
+    sys.excepthook = hook
+
+
+
+# ---------------------------------------------------------------------------------------
 # Recent files
 # ---------------------------------------------------------------------------------------
 

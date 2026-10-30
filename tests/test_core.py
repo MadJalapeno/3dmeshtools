@@ -356,3 +356,24 @@ def test_report_branding_job_and_footer_link():
     assert "J-1" in html and "Inspected by" in html and "Part</th>" not in html
     assert "Largest deviations" in html and "+0.2000" in html
     assert f'<a href="{APP_URL}">' in html
+
+
+def test_fill_holes_touching_at_a_point():
+    # Two holes that share one vertex (a "figure 8") must be filled as two holes,
+    # otherwise the fill leaves a non-manifold edge and the mesh isn't watertight.
+    s = pv.Sphere(theta_resolution=40, phi_resolution=40).triangulate().clean()
+    F = repair.faces_of(s)
+    t0 = 500
+    t1 = [t for t in np.flatnonzero((F == F[t0, 0]).any(1))
+          if len(set(F[t]) & set(F[t0])) == 1][0]
+    drop = np.zeros(len(F), bool)
+    drop[[t0, t1]] = True
+    m = tag(repair.submesh(s, ~drop))
+    assert len(repair.mesh_report(m)["holes"]) == 2
+    out, filled, left = repair.fill_holes(m, 10)
+    r = repair.mesh_report(out)
+    assert (filled, left) == (2, 0) and r["watertight"] and r["nonmanifold_edges"] == 0
+
+
+def test_upper_case_extensions_in_file_filter():
+    assert "*.STL" in files.MESH_FILTER and "*.stl" in files.MESH_FILTER

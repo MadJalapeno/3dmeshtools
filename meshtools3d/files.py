@@ -5,7 +5,9 @@ from pathlib import Path
 import numpy as np
 
 
-MESH_FILTER = "Meshes (*.stl *.ply *.obj);;All files (*)"
+# Both cases: the macOS file dialog matches extensions case-sensitively, and scanners often
+# save ".STL".
+MESH_FILTER = "Meshes (*.stl *.STL *.ply *.PLY *.obj *.OBJ);;All files (*)"
 
 
 def read_mesh(path):

@@ -19,7 +19,8 @@ from ..files import MESH_FILTER, output_paths, read_mesh, save_matrix, save_stl
 from ..reduce import worker_env
 from ..report import (build_html, colour_limit, draw_histogram, extreme_labels, histogram_png,
                       render_views)
-from .common import RecentFiles, ask_job, dropped_meshes, edit_branding, load_branding
+from .common import (ButtonRow, RecentFiles, ask_job, dropped_meshes, edit_branding,
+                     install_error_handler, load_branding)
 from .window import STRIP_STYLE
 from .worker import run_process, run_task
 
@@ -137,6 +138,7 @@ class CompareWindow(QtWidgets.QMainWindow):
         row.addWidget(self.hint, 1)
         self.btn_box = QtWidgets.QHBoxLayout()
         self.btn_box.setSpacing(6)
+        self.btn_row = ButtonRow(self.btn_box)
         row.addLayout(self.btn_box)
         v.addLayout(row)
         return frame
@@ -203,18 +205,7 @@ class CompareWindow(QtWidgets.QMainWindow):
         return panel
 
     def _set_buttons(self, specs):
-        while self.btn_box.count():
-            w = self.btn_box.takeAt(0).widget()
-            if w:
-                w.hide()
-                w.setParent(None)
-                w.deleteLater()
-        for label, slot, primary in specs:
-            b = QtWidgets.QPushButton(label)
-            b.setProperty("primary", bool(primary))
-            b.setFocusPolicy(QtCore.Qt.NoFocus)
-            b.clicked.connect(lambda _=False, f=slot: f())
-            self.btn_box.addWidget(b)
+        self.btn_row.set(specs)
 
     def _update_hint(self):
         k = "<span style='color:#f5c542'><b>%s</b></span>"
@@ -446,6 +437,11 @@ class CompareWindow(QtWidgets.QMainWindow):
         if not files:
             return
         event.acceptProposedAction()
+        # Handle it after the drop has finished (questions and loading inside the drop
+        # left the 3D view unresponsive on macOS).
+        QtCore.QTimer.singleShot(0, lambda: self._handle_drop(files))
+
+    def _handle_drop(self, files):
         if len(files) >= 2:
             names = [Path(f).name for f in files[:2]]
             pick, ok = QtWidgets.QInputDialog.getItem(
@@ -815,6 +811,9 @@ class CompareWindow(QtWidgets.QMainWindow):
 
 def run_compare_gui(ref=None, test=None):
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+    install_error_handler(APP_NAME)
     win = CompareWindow(ref, test)
     win.show()
-    return app.exec_() if hasattr(app, "exec_") else app.exec()
+    code = app.exec_() if hasattr(app, "exec_") else app.exec()
+    del win
+    return code

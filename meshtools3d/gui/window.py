@@ -24,7 +24,7 @@ from ..repair import (fill_holes, mesh_report, piece_labels,
                       small_piece_mask, submesh)
 from . import dialogs
 from .text import ABOUT_BODY, CONTROLS, HELP_VIEW, QUICK_START
-from .common import RecentFiles, dropped_meshes
+from .common import ButtonRow, RecentFiles, dropped_meshes
 from .worker import run_process, run_task
 
 PICK_COLORS = ["#e6194b", "#3cb44b", "#4363d8"]
@@ -122,6 +122,7 @@ class AlignWindow(QtWidgets.QMainWindow):
         row.addWidget(self.hint_label, 1)
         self.btn_box = QtWidgets.QHBoxLayout()
         self.btn_box.setSpacing(6)
+        self.btn_row = ButtonRow(self.btn_box)
         row.addLayout(self.btn_box)
         sep = QtWidgets.QFrame()
         sep.setFrameShape(QtWidgets.QFrame.VLine)
@@ -141,20 +142,7 @@ class AlignWindow(QtWidgets.QMainWindow):
 
     def _set_buttons(self, specs):
         """specs: list of (label, slot, primary?, tooltip)."""
-        while self.btn_box.count():
-            w = self.btn_box.takeAt(0).widget()
-            if w:
-                w.hide()
-                w.setParent(None)
-                w.deleteLater()
-        for label, slot, primary, tip in specs:
-            b = QtWidgets.QPushButton(label)
-            b.setProperty("primary", bool(primary))
-            if tip:
-                b.setToolTip(tip)
-            b.setFocusPolicy(QtCore.Qt.NoFocus)
-            b.clicked.connect(lambda _=False, f=slot: f())
-            self.btn_box.addWidget(b)
+        self.btn_row.set(specs)
 
     def _dirty(self):
         return self.mesh is not None and (not np.allclose(self.M_total, self.saved_M)
@@ -1157,7 +1145,9 @@ class AlignWindow(QtWidgets.QMainWindow):
         files = dropped_meshes(event)
         if files:
             event.acceptProposedAction()
-            self.open_path(files[0])
+            # Open after the drop has finished: loading inside the drop (seconds for a big
+            # file) left the 3D view unresponsive on macOS.
+            QtCore.QTimer.singleShot(0, lambda f=files[0]: self.open_path(f))
 
     def _write(self, stl):
         stl = Path(stl)

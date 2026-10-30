@@ -33,28 +33,53 @@ def submesh(mesh, keep_cells):
     return out
 
 
-def _union_find_groups(edges, n):
-    """Connected groups of vertices joined by `edges` (E, 2). Returns list of index arrays."""
-    parent = np.arange(n)
+def _trace_loops(edges):
+    """
+    Split boundary edges (E, 2) into closed loops, returned as lists of edge indices.
 
-    def find(a):
-        root = a
-        while parent[root] != root:
-            root = parent[root]
-        while parent[a] != root:
-            parent[a], a = root, parent[a]
-        return root
+    Where two holes touch at a single vertex (a "figure 8"), they are split into two
+    separate loops - treating them as one hole can't be filled cleanly.
+    """
+    adj = {}
+    for i, (a, b) in enumerate(edges):
+        adj.setdefault(int(a), []).append(i)
+        adj.setdefault(int(b), []).append(i)
+    used = np.zeros(len(edges), bool)
+    nxt = {v: 0 for v in adj}  # per-vertex cursor into adj, so each edge is looked at once
 
-    for a, b in edges:
-        ra, rb = find(a), find(b)
-        if ra != rb:
-            parent[ra] = rb
-    verts = np.unique(edges)
-    roots = np.array([find(v) for v in verts])
-    order = np.argsort(roots, kind="stable")
-    roots, verts = roots[order], verts[order]
-    cuts = np.flatnonzero(np.diff(roots)) + 1
-    return np.split(verts, cuts)
+    def next_edge(v):
+        lst = adj[v]
+        while nxt[v] < len(lst) and used[lst[nxt[v]]]:
+            nxt[v] += 1
+        return lst[nxt[v]] if nxt[v] < len(lst) else None
+
+    loops = []
+    for e0 in range(len(edges)):
+        if used[e0]:
+            continue
+        start = int(edges[e0, 0])
+        path_v, path_e, pos = [start], [], {start: 0}
+        cur, e = start, e0
+        while e is not None:
+            used[e] = True
+            a, b = int(edges[e, 0]), int(edges[e, 1])
+            other = b if a == cur else a
+            path_e.append(e)
+            if other in pos:                      # closed a loop: cut it off the path
+                k = pos[other]
+                loops.append(path_e[k:])
+                for vtx in path_v[k + 1:]:
+                    del pos[vtx]
+                path_v, path_e = path_v[:k + 1], path_e[:k]
+            else:
+                pos[other] = len(path_v)
+                path_v.append(other)
+            cur = other
+            e = next_edge(cur)
+            if e is None and path_e:              # an open chain (damaged boundary)
+                loops.append(path_e)
+                break
+    return loops
 
 
 # ---------------------------------------------------------------------------------------
@@ -88,9 +113,9 @@ def analyse_edges(mesh):
 
 def boundary_loops(mesh, boundary_edges=None):
     """
-    Holes / open edges grouped into loops.
-    Returns a list (largest first) of dicts: vertex ids, n_edges, size (across, i.e. the
-    diagonal of the loop's bounding box) and center.
+    Holes / open edges, one entry per closed loop of open edges.
+    Returns a list (largest first) of dicts: edges (indices into boundary_edges), ids
+    (vertices), n_edges, size (across: the diagonal of the loop's bounding box), center.
     """
     if boundary_edges is None:
         boundary_edges = analyse_edges(mesh)["boundary_edges"]
@@ -98,9 +123,11 @@ def boundary_loops(mesh, boundary_edges=None):
         return []
     pts = np.asarray(mesh.points)
     loops = []
-    for verts in _union_find_groups(boundary_edges, mesh.n_points):
+    for le in _trace_loops(boundary_edges):
+        le = np.asarray(le)
+        verts = np.unique(boundary_edges[le])
         p = pts[verts]
-        loops.append({"ids": verts, "n_edges": len(verts),
+        loops.append({"edges": le, "ids": verts, "n_edges": len(le),
                       "size": float(np.linalg.norm(p.max(0) - p.min(0))),
                       "center": p.mean(0)})
     loops.sort(key=lambda d: -d["size"])
@@ -212,16 +239,12 @@ def fill_holes(mesh, max_size):
     if not loops:
         return mesh.copy(), 0, 0
     pts = np.asarray(mesh.points)
-    group = np.full(mesh.n_points, -1, dtype=np.int64)
-    for gi, lp in enumerate(loops):
-        group[lp["ids"]] = gi
-    edge_group = group[edges[:, 0]]
     new_faces, new_pts = [], []
     filled = 0
-    for gi, lp in enumerate(loops):
+    for lp in loops:
         if lp["size"] > max_size:
             continue
-        ge = edges[edge_group == gi]
+        ge = edges[lp["edges"]]
         if len(ge) == 3 and len(np.unique(ge)) == 3:
             u, v = ge[0]
             w = ge[ge[:, 0] == v][0, 1] if (ge[:, 0] == v).any() else None
