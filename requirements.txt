@@ -1,0 +1,8 @@
+# Needed to run 3D Mesh Tools and 3D Mesh Compare
+numpy
+scipy
+pyvista
+pyvistaqt
+pyside6
+# Optional: clean, topology-preserving file-size reduction (about 280 MB, GPL-3)
+# pymeshlab
