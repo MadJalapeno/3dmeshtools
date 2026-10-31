@@ -75,6 +75,27 @@ def test_compare_window_fits_and_reports(app, parts, tmp_path, monkeypatch):
     w.run_job("auto")
     assert w.dev is not None and w.rms < 0.05
     assert len(w._extremes()) == 2
+    # mouse-over readout
+    W, H = w.p.window_size
+    hits = [w.probe(x, y) for x in range(W // 4, 3 * W // 4, W // 8)
+            for y in range(H // 4, 3 * H // 4, H // 8)]
+    assert any(h is not None for h in hits)
+    # histogram band and live colour range
+    w.set_band((w.tol, np.inf))
+    assert "above" in w.band_label.text()
+    w.clear_callouts()                 # Esc clears the band first
+    assert w.band is None
+    w.clim_auto.setChecked(False)
+    w._set_clim(0.5)
+    w._apply_colours()
+    assert w._limit() == 0.5
+    # section view, into the report
+    w.sec_action.setChecked(True)
+    app.processEvents()
+    assert w.sec is not None
+    w.sec_cut.setChecked(True)
+    w.add_section_to_report()
     w.on_report()
-    assert "J-1" in report.read_text(encoding="utf-8")
+    html = report.read_text(encoding="utf-8")
+    assert "J-1" in html and "figure class='section'" in html
     w.close()

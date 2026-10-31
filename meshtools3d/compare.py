@@ -301,6 +301,30 @@ def extreme_points(points, dev):
     return out
 
 
+def deviation_at(mesh, dev, point):
+    """
+    Deviation at any point on the mesh surface (not just at its vertices): the closest
+    point on the surface and the deviation blended from its triangle's corners.
+    """
+    point = np.asarray(point, float)
+    cid, closest = mesh.find_closest_cell(point, return_closest_point=True)
+    ids = list(mesh.get_cell(int(cid)).point_ids)
+    P = np.asarray(mesh.points, float)[ids]
+    dev = np.asarray(dev, float)[ids]
+    if len(ids) != 3:
+        return np.asarray(closest, float), float(dev.mean())
+    a, b, c = P
+    v0, v1, v2 = b - a, c - a, np.asarray(closest, float) - a
+    d00, d01, d11 = v0 @ v0, v0 @ v1, v1 @ v1
+    d20, d21 = v2 @ v0, v2 @ v1
+    den = d00 * d11 - d01 * d01
+    if abs(den) < 1e-300:
+        return np.asarray(closest, float), float(dev.mean())
+    v = (d11 * d20 - d01 * d21) / den
+    w = (d00 * d21 - d01 * d20) / den
+    return np.asarray(closest, float), float((1 - v - w) * dev[0] + v * dev[1] + w * dev[2])
+
+
 def size_ratio_hint(test, ref):
     """If one part is ~25.4x the other, it was probably exported in inches."""
     lt, lr = test.length, ref.length

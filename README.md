@@ -1,4 +1,4 @@
-# 3D Mesh Tools 2.1.3
+# 3D Mesh Tools 2.2.0
 
 Check, repair, level, flatten, square up, measure, scale, re-origin and shrink STL meshes
 from 3D scans - and compare them with a CAD export or another mesh. Full guide: https://3dmeshtools.com
@@ -41,6 +41,7 @@ meshtools3d/
     compare.py          alignment (3 point pairs, automatic best fit / ICP), deviation, stats
     compare_worker.py   runs alignment + deviation in its own process, across CPU cores
     compare_cli.py      command line for 3D Mesh Compare
+    section.py          cross-sections through reference and part (window, report, CLI)
     report.py           HTML deviation report
     cli.py              command-line interface
     gui/                the Qt windows: window.py, compare_window.py, dialogs.py, worker.py,

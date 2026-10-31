@@ -41,6 +41,8 @@ def build_parser():
     rg.add_argument("--company", help="your company name, shown at the top")
     rg.add_argument("--contact", help="contact lines, separated by | (e.g. 'phone|email')")
     rg.add_argument("--logo", help="logo image (PNG, JPG or SVG)")
+    rg.add_argument("--section", action="append", default=[], metavar="AXIS=VALUE",
+                    help="add a section view, e.g. --section Z=6 (repeat for more)")
     rg.add_argument("--no-extremes", action="store_true",
                     help="don't label the largest + and - deviations")
     ap.add_argument("--save-aligned", metavar="STL", nargs="?", const="",
@@ -98,12 +100,15 @@ def run(args):
                                      ".jpeg": "image/jpeg"}.get(ext, "image/png")
         job = {k: getattr(args, k) or "" for k in ("job", "customer", "part", "operator",
                                                    "notes")}
+        from .section import parse_cli
+        planes = [parse_cli(t) for t in args.section]
         write_report(args.report, {"title": args.title or f"Deviation report -"
                                    f" {Path(args.test).stem}",
                                    "ref": Path(args.reference).name,
                                    "test": Path(args.test).name, "alignment": how,
                                    "rms": rms}, aligned, dev, args.tol, branding=branding,
-                     job=job, auto_extremes=not args.no_extremes)
+                     job=job, auto_extremes=not args.no_extremes, ref=ref,
+                     section_planes=planes)
         print(f"saved {args.report}")
     return 0
 

@@ -119,13 +119,14 @@ def image_data_uri(data, mime="image/png"):
 
 
 def build_html(meta, stats, images, histogram, callouts=(), units="mm", branding=None,
-               job=None, extremes=()):
+               job=None, extremes=(), sections=()):
     """
     meta:      ref, test, alignment, rms, (optional) title
     branding:  company, contact (multi-line), logo (bytes), logo_mime
     job:       job, customer, part, operator, notes  (any may be empty)
     extremes:  (label, point, deviation) for the automatically found worst points
     callouts:  (point, deviation) picked by hand
+    sections:  dicts from section.report_entry (title, png, summary)
     """
     esc = html.escape
     branding, job = branding or {}, job or {}
@@ -170,6 +171,15 @@ def build_html(meta, stats, images, histogram, callouts=(), units="mm", branding
     if callouts:
         pts += points_table("Measured points",
                             [(i, p, d) for i, (p, d) in enumerate(callouts, 1)])
+    secs = ""
+    if sections:
+        secs = "<h2>Sections</h2>" + "".join(
+            f"<figure class='section'>{img(sc['png'], esc(sc['title']))}<figcaption>"
+            f"<b>{esc(sc['title'])}</b> &middot; largest + {sc['summary']['largest +']:+.4f}"
+            f" &middot; largest &minus; {sc['summary']['largest -']:+.4f} &middot; mean"
+            f" absolute {sc['summary']['mean abs']:.4f} {units} &middot;"
+            f" {sc['summary']['within']:.0f}% of the outline within tolerance"
+            f"</figcaption></figure>" for sc in sections)
     notes = (f"<h2>Notes</h2><p>{'<br>'.join(esc(x) for x in job['notes'].splitlines())}</p>"
              if job.get("notes") else "")
     return f"""<!doctype html>
@@ -190,6 +200,7 @@ def build_html(meta, stats, images, histogram, callouts=(), units="mm", branding
  .grid {{ display:grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items:start; }}
  figure {{ margin: 0 0 16px; }} figure img, .hist img {{ width:100%; border:1px solid #ddd; }}
  figcaption {{ color:#666; font-size: 13px; }}
+ figure.section img {{ width:100%; border:1px solid #ddd; }}
  .views {{ display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:16px; }}
  footer {{ color:#888; font-size: 12px; margin-top: 30px; border-top: 1px solid #e5e5e5;
           padding-top: 10px; }}
@@ -207,6 +218,7 @@ green = within tolerance.</p>
 <div><h2>Results</h2>{table(stats_rows(stats, units))}</div></div>
 <h2>Distribution</h2><div class="hist">{img(histogram, "histogram")}</div>
 <h2>Views</h2><div class="views">{views}</div>
+{secs}
 {pts}
 {notes}
 <footer>Report made with <a href="{APP_URL}">3D Mesh Compare</a> {__version__} &middot;
@@ -221,7 +233,8 @@ def extreme_labels(extremes):
 
 
 def write_report(path, meta, mesh, dev, tol, callouts=(), units="mm", branding=None,
-                 job=None, auto_extremes=True):
+                 job=None, auto_extremes=True, ref=None, section_planes=()):
+    """section_planes: planes (see section.py) to add as section views; needs ref."""
     from .compare import extreme_points, statistics, vertex_areas
 
     w = vertex_areas(mesh)
@@ -232,6 +245,13 @@ def write_report(path, meta, mesh, dev, tol, callouts=(), units="mm", branding=N
                                          for i, (p, d) in enumerate(callouts, 1)]
     images = render_views(mesh, dev, tol, limit, labels=labels)
     hist = histogram_png(dev, tol, limit, w)
+    sections = []
+    if section_planes:
+        from . import section as S
+        for plane in section_planes:
+            sec = S.compute(ref, mesh, dev, plane)
+            if sec is not None:
+                sections.append(S.report_entry(sec, tol, limit))
     Path(path).write_text(build_html(meta, stats, images, hist, callouts, units, branding,
-                                     job, extremes), encoding="utf-8")
+                                     job, extremes, sections), encoding="utf-8")
     return stats

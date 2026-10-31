@@ -429,3 +429,64 @@ def test_mesh_tools_repairs_work_without_scipy():
         "m, _, _ = repair.fix_damage(m); m, _, _ = repair.fill_holes(m, 10)\n"
         "assert repair.mesh_report(m)['watertight']\n")
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+# ---------------------------------------------------------------------------------------
+# Compare: sections and probing
+# ---------------------------------------------------------------------------------------
+
+def _boxes():
+    from meshtools3d import compare as C
+    ref = pv.Box(bounds=(0, 40, 0, 20, 0, 10), level=6).triangulate().clean()
+    part = ref.copy()
+    part.points = np.asarray(part.points) * [1, 1, 1.02]   # 0.2 too tall at the top
+    dev = C.signed_distance(part.points, ref)
+    return ref, part, dev
+
+
+def test_section_outlines_and_needles():
+    from meshtools3d import section as S
+    ref, part, dev = _boxes()
+    sec = S.compute(ref, part, dev, S.axis_plane("X", 20))
+    assert len(sec["ref_seg"]) and len(sec["part_seg"]) and len(sec["needle_dev"]) > 10
+    assert sec["max"][1] == pytest.approx(0.2, abs=1e-6)
+    top = sec["needle_dir"][sec["needle_dev"] > 0.1]
+    assert len(top) and np.allclose(top, [0, 1], atol=1e-6)  # needles point up (out) at the top
+    assert sec["plane"]["axis"] == "X" and S.axis_names(sec["plane"]) == ("Y", "Z")
+    assert S.compute(ref, part, dev, S.axis_plane("X", 99)) is None   # misses the part
+    assert S.png(sec, 0.1, 0.3)[:4] == b"\x89PNG"
+    assert 1 <= S.nice_magnification(sec, 0.05) <= 100
+
+
+def test_section_planes():
+    from meshtools3d import section as S
+    p = S.plane_from_3_points([0, 0, 5], [10, 0, 5], [0, 10, 5])
+    assert np.allclose(np.abs(p["normal"]), [0, 0, 1])
+    q = S.moved(p, 2.0)
+    assert np.isclose(q["origin"] @ p["normal"], p["base"] @ p["normal"] + 2.0)
+    lo, hi = S.offset_range(S.axis_plane("Z", 0), pv.Box(bounds=(0, 1, 0, 1, -2, 3)))
+    assert (lo, hi) == pytest.approx((-2, 3))
+    assert S.parse_cli("z=1.5")["axis"] == "Z"
+    with pytest.raises(ValueError):
+        S.plane_from_3_points([0, 0, 0], [1, 1, 1], [2, 2, 2])
+    with pytest.raises(ValueError):
+        S.parse_cli("Q")
+
+
+def test_deviation_between_vertices():
+    from meshtools3d import compare as C
+    m = pv.PolyData.from_regular_faces(np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0.]]),
+                                       np.array([[0, 1, 2]]))
+    p, d = C.deviation_at(m, np.array([0.0, 1.0, 2.0]), [0.25, 0.25, 0.3])
+    assert np.allclose(p, [0.25, 0.25, 0]) and d == pytest.approx(0.75)
+
+
+def test_report_with_sections(tmp_path):
+    from meshtools3d import report, section as S
+    ref, part, dev = _boxes()
+    out = tmp_path / "r.html"
+    report.write_report(out, {"ref": "a", "test": "b", "alignment": "x", "rms": 0.0}, part,
+                        dev, 0.1, ref=ref, section_planes=[S.axis_plane("X", 20),
+                                                           S.axis_plane("Y", 10)])
+    html = out.read_text(encoding="utf-8")
+    assert html.count("figure class='section'") == 2 and "Section X = 20.000" in html
