@@ -187,7 +187,7 @@ def edit_branding(parent, settings):
     dlg.setWindowTitle("Report branding")
     form = QtWidgets.QFormLayout(dlg)
     company = QtWidgets.QLineEdit(b["company"])
-    company.setPlaceholderText("e.g. jalapeno.design LLC")
+    company.setPlaceholderText("Your company name (optional)")
     contact = QtWidgets.QPlainTextEdit(b["contact"])
     contact.setPlaceholderText("Address, phone, email, website - one per line")
     contact.setFixedHeight(90)
