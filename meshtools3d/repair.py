@@ -33,7 +33,68 @@ def submesh(mesh, keep_cells):
     return out
 
 
+def _trace_directed(edges):
+    """
+    Closed loops that follow the edge directions (a->b then b->c ...). Returns (loops,
+    used mask). Edges that can't be closed into a loop this way are left unused.
+    """
+    out = {}
+    for i, a in enumerate(edges[:, 0]):
+        out.setdefault(int(a), []).append(i)
+    used = np.zeros(len(edges), bool)
+    loops = []
+    for e0 in range(len(edges)):
+        if used[e0]:
+            continue
+        start = int(edges[e0, 0])
+        path, seen, e = [], set(), e0
+        while e is not None and e not in seen:
+            seen.add(e)
+            path.append(e)
+            b = int(edges[e, 1])
+            if b == start:
+                break
+            e = next((j for j in out.get(b, ()) if not used[j] and j not in seen), None)
+        if path and int(edges[path[-1], 1]) == start:
+            used[path] = True
+            # a loop that passes the same vertex twice is two holes touching: split it
+            loops.extend(_split_at_repeats(edges, path))
+    return loops, used
+
+
+def _split_at_repeats(edges, path):
+    stack_v, stack_e, pos, loops = [int(edges[path[0], 0])], [], {}, []
+    pos[stack_v[0]] = 0
+    for e in path:
+        b = int(edges[e, 1])
+        stack_e.append(e)
+        if b in pos:
+            k = pos[b]
+            loops.append(stack_e[k:])
+            for v in stack_v[k + 1:]:
+                del pos[v]
+            stack_v, stack_e = stack_v[:k + 1], stack_e[:k]
+        else:
+            pos[b] = len(stack_v)
+            stack_v.append(b)
+    return loops
+
+
 def _trace_loops(edges):
+    """
+    Split boundary edges (E, 2) into loops, returned as lists of edge indices.
+    Loops follow the edge directions where they can; any edges left over (a damaged
+    boundary) are traced ignoring direction.
+    """
+    edges = np.asarray(edges)
+    loops, used = _trace_directed(edges)
+    rest = np.where(~used)[0]
+    if len(rest):
+        loops += [[int(rest[i]) for i in lp] for lp in _trace_undirected(edges[rest])]
+    return loops
+
+
+def _trace_undirected(edges):
     """
     Split boundary edges (E, 2) into closed loops, returned as lists of edge indices.
 
@@ -219,6 +280,125 @@ def remove_small_pieces(mesh, min_fraction=0.05, keep_largest_only=False, labels
         return mesh.copy(), 0, 0
     removed_pieces = int(len(np.unique(labels[drop])))
     return submesh(mesh, ~drop), removed_pieces, int(drop.sum())
+
+
+def _edge_tables(F, n):
+    """Per face-corner edges: directed (E,2), owning cell, undirected key inverse/counts."""
+    e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+    cid = np.tile(np.arange(len(F)), 3)
+    und = np.sort(e, axis=1)
+    _, inv, cnt = np.unique(und[:, 0] * n + und[:, 1], return_inverse=True,
+                            return_counts=True)
+    return e, cid, inv.ravel(), cnt
+
+
+def orient_faces(F, n_points):
+    """
+    Make neighbouring triangles run the same way round (fixes flipped triangles).
+    Each connected patch keeps the orientation most of its triangles already have.
+    Returns (new faces, number of triangles flipped).
+    """
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import breadth_first_order, connected_components
+
+    F = np.asarray(F, dtype=np.int64)
+    if len(F) == 0:
+        return F.copy(), 0
+    e, cid, inv, cnt = _edge_tables(F, np.int64(n_points))
+    # pairs of triangles sharing a manifold edge
+    sel = cnt[inv] == 2
+    order = np.argsort(inv[sel], kind="stable")
+    c2 = cid[sel][order].reshape(-1, 2)
+    d2 = e[sel][order].reshape(-1, 2, 2)
+    same = (d2[:, 0, 0] == d2[:, 1, 0])  # same direction = disagree in orientation
+    nf = len(F)
+    G = coo_matrix((np.ones(len(c2)), (c2[:, 0], c2[:, 1])), shape=(nf, nf)).tocsr()
+    G = G + G.T
+    lo, hi = c2.min(1), c2.max(1)
+    pkey = lo * nf + hi
+    korder = np.argsort(pkey, kind="stable")
+    pkey, psame = pkey[korder], same[korder]
+    _, comp = connected_components(G, directed=False)
+    flip = np.zeros(nf, bool)
+    starts = np.unique(comp, return_index=True)[1]
+    for seed in starts:
+        nodes, pred = breadth_first_order(G, int(seed), directed=False)
+        if len(nodes) > 1:
+            v = nodes[1:]
+            q = pred[v]
+            k = np.minimum(q, v) * nf + np.maximum(q, v)
+            s_edge = psame[np.searchsorted(pkey, k)]
+            pos = np.empty(nf, np.int64)
+            pos[nodes] = np.arange(len(nodes))
+            par_pos = pos[q]
+            local = np.zeros(len(nodes), bool)
+            for i in range(1, len(nodes)):  # a parent always comes before its child
+                local[i] = local[par_pos[i - 1]] ^ s_edge[i - 1]
+            if local.sum() * 2 > len(nodes):  # keep the majority orientation
+                local = ~local
+            flip[nodes] = local
+    out = F.copy()
+    out[flip] = out[flip][:, ::-1]
+    return out, int(flip.sum())
+
+
+def fix_damage(mesh, max_rounds=10):
+    """
+    Clear up the kind of damage left by scanners and file-size reduction, so holes
+    become clean loops that can be filled:
+      - remove zero-area triangles and triangles on non-manifold edges
+        (edges shared by 3+ triangles), leaving small clean holes in their place;
+      - turn flipped triangles round so the whole surface faces one way;
+      - where the surface is twisted so no single way round works (it happens where a
+        reduction folds triangles over), remove the triangles on the twist.
+    Returns (new mesh, triangles removed, triangles flipped).
+    """
+    import pyvista as pv
+
+    pts = np.asarray(mesh.points)
+    F = faces_of(mesh)
+    keep_pt = np.ones(mesh.n_points, bool)
+    removed = flipped = 0
+    lim = 1e-12 * max(mesh.length, 1e-9) ** 2
+    for _ in range(max_rounds):
+        n = np.int64(mesh.n_points)
+        e, cid, inv, cnt = _edge_tables(F, n)
+        bad = np.zeros(len(F), bool)
+        bad[cid[cnt[inv] > 2]] = True
+        bad |= (F[:, 0] == F[:, 1]) | (F[:, 1] == F[:, 2]) | (F[:, 0] == F[:, 2])
+        p0, p1, p2 = pts[F[:, 0]], pts[F[:, 1]], pts[F[:, 2]]
+        bad |= 0.5 * np.linalg.norm(np.cross(p1 - p0, p2 - p0), axis=1) <= lim
+        if bad.any():
+            removed += int(bad.sum())
+            F = F[~bad]
+            continue
+        F, nfl = orient_faces(F, n)
+        flipped += nfl
+        e, cid, _, _ = _edge_tables(F, n)
+        _, dinv, dcnt = np.unique(e[:, 0] * n + e[:, 1], return_inverse=True,
+                                  return_counts=True)
+        twist = np.zeros(len(F), bool)
+        twist[cid[dcnt[dinv.ravel()] > 1]] = True
+        if not twist.any():
+            break
+        removed += int(twist.sum())
+        F = F[~twist]
+    if not removed and not flipped:
+        return mesh.copy(), 0, 0
+    used = np.unique(F)
+    keep_pt[:] = False
+    keep_pt[used] = True
+    remap = np.full(mesh.n_points, -1, dtype=np.int64)
+    remap[used] = np.arange(len(used))
+    out = pv.PolyData.from_regular_faces(pts[used], remap[F])
+    for name in mesh.point_data.keys():
+        out.point_data[name] = np.asarray(mesh.point_data[name])[used]
+    return out, removed, flipped
+
+
+def needs_fixing(report):
+    """True if fix_damage would change something in a mesh with this mesh_report."""
+    return bool(report["nonmanifold_edges"] or report["flipped_edges"] or report["degenerate"])
 
 
 def fill_holes(mesh, max_size):

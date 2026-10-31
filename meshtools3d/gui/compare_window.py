@@ -20,7 +20,7 @@ from ..reduce import worker_env
 from ..report import (build_html, colour_limit, draw_histogram, extreme_labels, histogram_png,
                       render_views)
 from .common import (ButtonRow, RecentFiles, ask_job, dropped_meshes, edit_branding,
-                     install_error_handler, load_branding)
+                     install_error_handler, load_branding, run_and_exit)
 from .window import STRIP_STYLE
 from .worker import run_process, run_task
 
@@ -814,6 +814,4 @@ def run_compare_gui(ref=None, test=None):
     install_error_handler(APP_NAME)
     win = CompareWindow(ref, test)
     win.show()
-    code = app.exec_() if hasattr(app, "exec_") else app.exec()
-    del win
-    return code
+    return run_and_exit(app, win)

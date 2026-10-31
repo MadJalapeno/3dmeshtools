@@ -1,6 +1,7 @@
 """Helpers shared by both windows: recent files, drag and drop, report branding/job dialogs."""
 
 import base64
+import sys
 from pathlib import Path
 
 from qtpy import QtCore, QtGui, QtWidgets
@@ -299,3 +300,37 @@ def ask_job(parent, settings, default_title):
         if remember:
             settings.setValue(f"job_{k}", out[k])
     return out
+
+
+def run_and_exit(app, win):
+    """
+    Run the window, then end the process directly.
+
+    On macOS, PySide6 can crash *after* the window has closed: at interpreter shutdown
+    it destroys every Qt object it still knows about, and destroying some buttons in
+    that order crashes (QPushButtonWrapper::~QPushButtonWrapper in the crash report).
+    Nothing useful happens after the window closes - the window's closeEvent has
+    already removed temporary files - so save the settings, flush the output and stop
+    the process here, before that clean-up runs.
+    """
+    import os
+
+    code = app.exec_() if hasattr(app, "exec_") else app.exec()
+    try:
+        if win.isVisible():
+            win.close()
+        settings = getattr(win, "settings", None)
+        if settings is not None:
+            settings.sync()
+        QtCore.QSettings("3DMeshTools", "3DMeshTools").sync()
+        QtCore.QSettings("3DMeshTools", "3DMeshCompare").sync()
+    except Exception:
+        pass
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except Exception:
+            pass
+    if os.environ.get("MESHTOOLS_NO_HARD_EXIT"):
+        return code
+    os._exit(int(code or 0))

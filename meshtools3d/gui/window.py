@@ -20,8 +20,8 @@ from ..history import History
 from ..measure import circle_from_points, circle_polyline, describe
 from ..reduce import MB, meshlab_available, reduce_command, stl_mb, triangles_for_mb, \
     worker_env
-from ..repair import (fill_holes, mesh_report, piece_labels,
-                      small_piece_mask, submesh)
+from ..repair import (fill_holes, fix_damage, mesh_report, needs_fixing,
+                      piece_labels, small_piece_mask, submesh)
 from . import dialogs
 from .text import ABOUT_BODY, CONTROLS, HELP_VIEW, QUICK_START
 from .common import ButtonRow, RecentFiles, dropped_meshes
@@ -929,10 +929,23 @@ class AlignWindow(QtWidgets.QMainWindow):
         if self._need_mesh():
             return
         r = self._get_report()
+        if not r["holes"]:
+            return self.status("No holes - the mesh has no open edges.")
+        mesh, fixed_note = self.mesh, ""
+        if needs_fixing(r):
+            # Non-manifold edges, flipped and zero-area triangles leave hole outlines that
+            # can't be closed properly, so clear those up first (part of the same undo).
+            mesh, removed, flipped = self._task("Fixing damaged triangles...",
+                                                lambda t: fix_damage(self.mesh))
+            r = self._task("Checking the mesh...", lambda t: mesh_report(mesh))
+            bits = ([f"removed {removed:,} damaged triangle(s)"] if removed else []) + (
+                [f"turned {flipped:,} flipped triangle(s) round"] if flipped else [])
+            fixed_note = (" and ".join(bits) + " first.").capitalize() if bits else ""
         loops = r["holes"]
         if not loops:
-            return self.status("No holes - the mesh has no open edges.")
-        pts = np.asarray(self.mesh.points)
+            self._replace_shape(mesh, "Fix damaged triangles")
+            return self.status(fixed_note + "  No holes left.  Ctrl+Z to undo.")
+        pts = np.asarray(mesh.points)
         centers = np.array([pts[lp["ids"]].mean(0) for lp in loops])
         sizes = np.array([lp["size"] for lp in loops])
 
@@ -949,21 +962,25 @@ class AlignWindow(QtWidgets.QMainWindow):
             self.p.render()
             return int(fill.sum())
 
-        limit = dialogs.ask_holes(self, loops, self.diag, preview)
+        limit = dialogs.ask_holes(self, loops, self.diag, preview, fixed_note)
         for nm in ("preview_pts", "preview_open"):
             self.p.remove_actor(nm, render=False)
         if limit is None:
             self.p.render()
             return
-        mesh = self.mesh
         new, filled, left = self._task("Filling holes...", lambda t: fill_holes(mesh, limit))
         if not filled:
+            if mesh is not self.mesh:
+                self._replace_shape(mesh, "Fix damaged triangles")
+                return self.status(fixed_note + "  No holes were small enough to fill at"
+                                   " that size.  Ctrl+Z to undo.")
             return self.status("No holes were small enough to fill at that size.")
         self._replace_shape(new, "Fill holes")
         rep = self._get_report()
         tail = (" The mesh is now watertight." if rep["watertight"]
                 else f" {left} hole(s) left open." if left else "")
-        self.status(f"Filled {filled} hole(s).{tail}  Ctrl+Z to undo.")
+        self.status((fixed_note + "  " if fixed_note else "")
+                    + f"Filled {filled} hole(s).{tail}  Ctrl+Z to undo.")
 
     # =====================================================================================
     # Reduce

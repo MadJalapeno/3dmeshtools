@@ -166,15 +166,18 @@ def ask_pieces(parent, counts, preview):
     return pct.value() / 100.0, largest.isChecked()
 
 
-def ask_holes(parent, loops, diag, preview):
+def ask_holes(parent, loops, diag, preview, fixed_note=""):
     """loops: holes, largest first. preview(max_size) marks which will be filled and
-    returns how many."""
+    returns how many. fixed_note: what was cleaned up first, if anything."""
     dlg = QtWidgets.QDialog(parent)
     dlg.setWindowTitle("Fill holes")
     form = QtWidgets.QFormLayout(dlg)
     sizes = [lp["size"] for lp in loops]
     form.addRow(_rich(f"This mesh has <b>{len(loops)} hole(s)</b> - largest {sizes[0]:.4g}"
                       f" across, smallest {sizes[-1]:.4g}."))
+    if fixed_note:
+        form.addRow(_note(fixed_note + " Damaged triangles stop holes closing properly;"
+                          " their small gaps are included below."))
     spin = QtWidgets.QDoubleSpinBox()
     spin.setDecimals(4)
     spin.setRange(0.0, diag * 2)
@@ -239,8 +242,9 @@ def show_report(parent, report, units_note=""):
     if holes:
         tips.append("Small holes stop a mesh being watertight - <i>Fill holes</i>.")
     if r["nonmanifold_edges"] or r["flipped_edges"]:
-        tips.append("Non-manifold edges and flipped triangles are best fixed in the scanner"
-                    " software or a dedicated repair tool.")
+        tips.append("Non-manifold edges and flipped triangles are cleared up automatically"
+                    " by <i>Fill holes</i> (damaged triangles are removed and the gaps"
+                    " filled).")
     if r["degenerate"]:
         tips.append("A few zero-area triangles are harmless for most uses.")
     if tips:

@@ -13,6 +13,6 @@ Package layout
     gui/       the Qt window (only imported when the GUI runs)
 """
 
-__version__ = "2.1.1"
+__version__ = "2.1.2"
 APP_NAME = "3D Mesh Tools"
 APP_URL = "https://3dmeshtools.com"

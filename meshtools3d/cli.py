@@ -21,7 +21,7 @@ from .geometry import (centering_transform, fit_plane_lsq, leveling_transform, o
                        ransac_plane, tilt_degrees)
 from .reduce import (damage_report, meshlab_available, reduce_mesh, reduce_mesh_meshlab,
                      stl_mb, surface_deviation, triangles_for_mb)
-from .repair import fill_holes, mesh_report, remove_small_pieces
+from .repair import fill_holes, fix_damage, mesh_report, remove_small_pieces
 
 
 def format_report(r, units=""):
@@ -100,6 +100,9 @@ def run(args):
         print(f"removed {np_} small piece(s), {nt:,} triangles")
     if args.fill_holes is not None:
         size = args.fill_holes if args.fill_holes > 0 else mesh.length * 0.02
+        mesh, removed, flipped = fix_damage(mesh)
+        if removed or flipped:
+            print(f"fixed damage: removed {removed:,} triangle(s), flipped {flipped:,}")
         mesh, nf, left = fill_holes(mesh, size)
         print(f"filled {nf} hole(s) up to {size:.4g} across; {left} larger hole(s) left open")
 

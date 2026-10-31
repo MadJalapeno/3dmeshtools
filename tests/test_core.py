@@ -377,3 +377,36 @@ def test_fill_holes_touching_at_a_point():
 
 def test_upper_case_extensions_in_file_filter():
     assert "*.STL" in files.MESH_FILTER and "*.stl" in files.MESH_FILTER
+
+
+def _damaged_sphere():
+    """A closed sphere with one hole, two flipped triangles and a non-manifold fin."""
+    s = pv.Sphere(theta_resolution=30, phi_resolution=30).triangulate().clean()
+    F = repair.faces_of(s).copy()
+    P = np.asarray(s.points).copy()
+    F = np.delete(F, [100, 101], axis=0)              # a hole
+    F[400] = F[400][::-1]                             # flipped triangles
+    F[401] = F[401][::-1]
+    a, b = F[600, 0], F[600, 1]                       # a fin on an existing edge
+    P = np.vstack([P, P[a] + [0, 0, 0.3]])
+    F = np.vstack([F, [a, b, len(P) - 1]])
+    return pv.PolyData.from_regular_faces(P, F)
+
+
+def test_fix_damage_then_fill_makes_it_watertight():
+    m = _damaged_sphere()
+    r = repair.mesh_report(m)
+    assert r["nonmanifold_edges"] and r["flipped_edges"] and repair.needs_fixing(r)
+    fixed, removed, flipped = repair.fix_damage(m)
+    r = repair.mesh_report(fixed)
+    assert removed > 0 and flipped == 2
+    assert r["nonmanifold_edges"] == 0 and r["flipped_edges"] == 0
+    out, filled, left = repair.fill_holes(fixed, 10)
+    r = repair.mesh_report(out)
+    assert left == 0 and r["watertight"] and r["flipped_edges"] == 0 and not r["inside_out"]
+
+
+def test_orient_faces_keeps_majority():
+    T = np.array([[0, 1, 2], [1, 2, 3], [2, 3, 4]])   # middle one disagrees
+    out, n = repair.orient_faces(T, 5)
+    assert n == 1 and (out[0] == T[0]).all() and (out[2] == T[2]).all()
