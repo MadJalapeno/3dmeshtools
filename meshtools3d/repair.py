@@ -296,13 +296,13 @@ def orient_faces(F, n_points):
     """
     Make neighbouring triangles run the same way round (fixes flipped triangles).
     Each connected patch keeps the orientation most of its triangles already have.
-    Returns (new faces, number of triangles flipped).
+    Returns (new faces, number of triangles flipped). Needs only numpy.
     """
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.csgraph import breadth_first_order, connected_components
+    from collections import deque
 
     F = np.asarray(F, dtype=np.int64)
-    if len(F) == 0:
+    nf = len(F)
+    if nf == 0:
         return F.copy(), 0
     e, cid, inv, cnt = _edge_tables(F, np.int64(n_points))
     # pairs of triangles sharing a manifold edge
@@ -310,33 +310,35 @@ def orient_faces(F, n_points):
     order = np.argsort(inv[sel], kind="stable")
     c2 = cid[sel][order].reshape(-1, 2)
     d2 = e[sel][order].reshape(-1, 2, 2)
-    same = (d2[:, 0, 0] == d2[:, 1, 0])  # same direction = disagree in orientation
-    nf = len(F)
-    G = coo_matrix((np.ones(len(c2)), (c2[:, 0], c2[:, 1])), shape=(nf, nf)).tocsr()
-    G = G + G.T
-    lo, hi = c2.min(1), c2.max(1)
-    pkey = lo * nf + hi
-    korder = np.argsort(pkey, kind="stable")
-    pkey, psame = pkey[korder], same[korder]
-    _, comp = connected_components(G, directed=False)
+    same = d2[:, 0, 0] == d2[:, 1, 0]  # same direction = they disagree
+    # neighbour lists in CSR form: for face f, nbr[start[f]:start[f+1]]
+    src = np.concatenate([c2[:, 0], c2[:, 1]])
+    dst = np.concatenate([c2[:, 1], c2[:, 0]])
+    par = np.concatenate([same, same])
+    o = np.argsort(src, kind="stable")
+    dst, par = dst[o].tolist(), par[o].tolist()
+    start = np.searchsorted(src[o], np.arange(nf + 1)).tolist()
+
     flip = np.zeros(nf, bool)
-    starts = np.unique(comp, return_index=True)[1]
-    for seed in starts:
-        nodes, pred = breadth_first_order(G, int(seed), directed=False)
-        if len(nodes) > 1:
-            v = nodes[1:]
-            q = pred[v]
-            k = np.minimum(q, v) * nf + np.maximum(q, v)
-            s_edge = psame[np.searchsorted(pkey, k)]
-            pos = np.empty(nf, np.int64)
-            pos[nodes] = np.arange(len(nodes))
-            par_pos = pos[q]
-            local = np.zeros(len(nodes), bool)
-            for i in range(1, len(nodes)):  # a parent always comes before its child
-                local[i] = local[par_pos[i - 1]] ^ s_edge[i - 1]
-            if local.sum() * 2 > len(nodes):  # keep the majority orientation
-                local = ~local
-            flip[nodes] = local
+    state = [-1] * nf  # -1 unvisited, else 0/1 = keep/flip
+    for seed in range(nf):
+        if state[seed] != -1:
+            continue
+        state[seed] = 0
+        patch, q = [seed], deque([seed])
+        while q:
+            f = q.popleft()
+            sf = state[f]
+            for i in range(start[f], start[f + 1]):
+                g = dst[i]
+                if state[g] == -1:
+                    state[g] = sf ^ par[i]
+                    patch.append(g)
+                    q.append(g)
+        vals = np.fromiter((state[f] for f in patch), dtype=bool, count=len(patch))
+        if vals.sum() * 2 > len(patch):  # keep the majority orientation
+            vals = ~vals
+        flip[patch] = vals
     out = F.copy()
     out[flip] = out[flip][:, ::-1]
     return out, int(flip.sum())

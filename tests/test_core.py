@@ -410,3 +410,22 @@ def test_orient_faces_keeps_majority():
     T = np.array([[0, 1, 2], [1, 2, 3], [2, 3, 4]])   # middle one disagrees
     out, n = repair.orient_faces(T, 5)
     assert n == 1 and (out[0] == T[0]).all() and (out[2] == T[2]).all()
+
+
+def test_mesh_tools_repairs_work_without_scipy():
+    """3D Mesh Tools must run without scipy (only 3D Mesh Compare needs it)."""
+    import subprocess
+    import sys
+    code = (
+        "import builtins; real = builtins.__import__\n"
+        "def block(n, *a, **k):\n"
+        "    if n.startswith('scipy'): raise ModuleNotFoundError(n)\n"
+        "    return real(n, *a, **k)\n"
+        "builtins.__import__ = block\n"
+        "import pyvista as pv; from meshtools3d import repair\n"
+        "s = pv.Sphere().triangulate().clean()\n"
+        "F = repair.faces_of(s).copy(); F[5] = F[5][::-1]; F = F[1:]\n"
+        "m = pv.PolyData.from_regular_faces(s.points, F)\n"
+        "m, _, _ = repair.fix_damage(m); m, _, _ = repair.fill_holes(m, 10)\n"
+        "assert repair.mesh_report(m)['watertight']\n")
+    subprocess.run([sys.executable, "-c", code], check=True)
