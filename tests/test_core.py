@@ -355,7 +355,7 @@ def test_report_branding_job_and_footer_link():
     assert "line 1<br>line 2" in html and "data:image/png;base64," in html
     assert "J-1" in html and "Inspected by" in html and "Part</th>" not in html
     assert "Largest deviations" in html and "+0.2000" in html
-    assert f'<a href="{APP_URL}/?utm_medium=report">' in html
+    assert f'<a href="{APP_URL}/?utm_source=3dmeshcompare&utm_medium=report">' in html
 
 
 def test_fill_holes_touching_at_a_point():
@@ -490,4 +490,4 @@ def test_report_with_sections(tmp_path):
                                                            S.axis_plane("Y", 10)])
     html = out.read_text(encoding="utf-8")
     assert html.count("figure class='section'") == 2 and "Section X = 20.000" in html
-    assert 'href="https://3dmeshtools.com/?utm_medium=report"' in html
+    assert 'href="https://3dmeshtools.com/?utm_source=3dmeshcompare&utm_medium=report"' in html
