@@ -221,8 +221,9 @@ green = within tolerance.</p>
 {secs}
 {pts}
 {notes}
-<footer>Report made with <a href="{APP_URL}">3D Mesh Compare</a> {__version__} &middot;
-<a href="{APP_URL}">{APP_URL.split('//')[1]}</a></footer>
+<footer>Report made with <a href="{APP_URL}/?utm_medium=report">3D Mesh Compare</a>
+{__version__} &middot; <a href="{APP_URL}/?utm_medium=report">{APP_URL.split('//')[1]}</a>
+</footer>
 </body></html>"""
 
 
