@@ -24,6 +24,7 @@ from ..repair import (fill_holes, fix_damage, mesh_report, needs_fixing,
                       piece_labels, small_piece_mask, submesh)
 from . import dialogs
 from .text import ABOUT_BODY, CONTROLS, HELP_VIEW, QUICK_START
+from .spacemouse import SpaceMouseControl
 from .common import ButtonRow, RecentFiles, dropped_meshes
 from .worker import run_process, run_task
 
@@ -82,6 +83,7 @@ class AlignWindow(QtWidgets.QMainWindow):
         self.p.set_background("#2b2d31", top="#4a4d55")
         self.p.enable_surface_point_picking(callback=self.on_pick, show_message=False,
                                             show_point=False, left_clicking=False)
+        self.spacemouse = SpaceMouseControl(self, self.p)  # 3D mouse, if there is one
         try:  # PyVista binds Q to "close the render window" - not wanted inside an app
             self.p.clear_events_for_key("q")
         except Exception:
@@ -318,6 +320,8 @@ class AlignWindow(QtWidgets.QMainWindow):
         self._act(m, "&Front (looking along Y)", lambda: self._view(self.p.view_xz))
         self._act(m, "&Right (looking along X)", lambda: self._view(self.p.view_yz))
         self._act(m, "&Isometric", lambda: self._view(self.p.view_isometric))
+        m.addSeparator()
+        self._act(m, "3D &mouse settings...", lambda: self.spacemouse.show_settings())
         m.addSeparator()
         self.dev_action = self._act(m, "&Deviation map", self.on_deviation, "Ctrl+Shift+D",
                                     checkable=True,
@@ -1219,5 +1223,6 @@ class AlignWindow(QtWidgets.QMainWindow):
             return
         if self.history is not None:
             self.history.close()
+        self.spacemouse.close()
         self.p.close()
         super().closeEvent(event)

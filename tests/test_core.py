@@ -491,3 +491,81 @@ def test_report_with_sections(tmp_path):
     html = out.read_text(encoding="utf-8")
     assert html.count("figure class='section'") == 2 and "Section X = 20.000" in html
     assert 'href="https://3dmeshtools.com/?utm_source=3dmeshcompare&utm_medium=report"' in html
+
+
+# ---------------------------------------------------------------------------------------
+# 3D mouse
+# ---------------------------------------------------------------------------------------
+
+def _le(v):
+    v &= 0xFFFF
+    return [v & 0xFF, v >> 8]
+
+
+def test_spacemouse_reports():
+    from meshtools3d import spacemouse as SM
+    st = SM.State()
+    assert st.feed([1] + _le(100) + _le(-200) + _le(300)) == []
+    assert np.allclose(st.t, [100, -200, 300])
+    st.feed([2] + _le(-5) + _le(6) + _le(-7))
+    assert np.allclose(st.r, [-5, 6, -7])
+    # newer devices: all six axes in report 1
+    st.feed([1] + _le(1) + _le(2) + _le(3) + _le(4) + _le(5) + _le(6))
+    assert np.allclose(st.r, [4, 5, 6])
+    # buttons: Fit is bit 1, Iso bit 10; only new presses are reported
+    assert st.feed([3, 0b10, 0b100, 0, 0]) == ["Fit", "Iso"]
+    assert st.feed([3, 0b10, 0b100, 0, 0]) == []
+    assert st.feed([3, 0, 0, 0, 0b1000000]) == ["-"]
+    two = SM.State(two_button=True)
+    assert two.feed([3, 0b11]) == ["Left", "Right"]
+
+
+def _front_camera():
+    import vtk
+    cam = vtk.vtkCamera()
+    cam.SetPosition(0, -10, 0)       # looking along +Y, Z up: screen right = +X
+    cam.SetFocalPoint(0, 0, 0)
+    cam.SetViewUp(0, 0, 1)
+    return cam
+
+
+def _step(t=(0, 0, 0), r=(0, 0, 0), **cfg):
+    from meshtools3d import spacemouse as SM
+    cam = _front_camera()
+    m = SM.screen_motion(np.array(t, float), np.array(r, float), dict(SM.DEFAULTS, **cfg))
+    moved = SM.move_camera(cam, m, 0.1)
+    return cam, moved
+
+
+def test_spacemouse_directions_follow_the_cap():
+    # push right: model moves right, so the camera moves left
+    cam, moved = _step(t=(300, 0, 0))
+    assert moved and cam.GetPosition()[0] < 0 and cam.GetFocalPoint()[0] < 0
+    # lift the cap (raw z is down): model moves up, camera down
+    cam, _ = _step(t=(0, 0, -300))
+    assert cam.GetPosition()[2] < 0
+    # pull towards you (raw +y): model comes closer
+    cam, _ = _step(t=(0, 300, 0))
+    assert cam.GetDistance() < 10
+    # tilt the top of the cap away: the model's top tips away, so you see more of its
+    # underside - the camera drops
+    cam, _ = _step(r=(-300, 0, 0))
+    assert cam.GetPosition()[2] < -0.1
+    # twist clockwise seen from above: model's front swings left, camera goes right
+    cam, _ = _step(r=(0, 0, 300))
+    assert cam.GetPosition()[0] > 0.1
+    # tilt the cap to the right: model rolls clockwise on screen, camera up tips left
+    cam, _ = _step(r=(0, -300, 0))
+    assert cam.GetViewUp()[0] < -0.01
+    # reversing an axis reverses it; dead zone and switches stop motion
+    cam, _ = _step(t=(300, 0, 0), invert_pan_x=True)
+    assert cam.GetPosition()[0] > 0
+    assert not _step(t=(10, 0, 0))[1]
+    assert not _step(r=(300, 300, 300), rotate=False)[1]
+
+
+def test_spacemouse_dominant_axis():
+    from meshtools3d import spacemouse as SM
+    m = SM.screen_motion(np.array([300.0, 100, 50]), np.array([20.0, 0, 0]),
+                         dict(SM.DEFAULTS, dominant=True))
+    assert m["pan_x"] > 0 and sum(abs(v) > 0 for v in m.values()) == 1

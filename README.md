@@ -1,4 +1,4 @@
-# 3D Mesh Tools 2.2.0
+# 3D Mesh Tools 2.3.0
 
 Check, repair, level, flatten, square up, measure, scale, re-origin and shrink STL meshes
 from 3D scans - and compare them with a CAD export or another mesh. Full guide: https://3dmeshtools.com
@@ -8,6 +8,7 @@ from 3D scans - and compare them with a CAD export or another mesh. Full guide: 
 ```
 python -m pip install numpy scipy pyvista pyvistaqt pyside6
 python -m pip install pymeshlab     # optional: clean, topology-preserving file-size reduction
+python -m pip install hidapi        # optional: 3Dconnexion 3D mouse (SpaceMouse, SpacePilot...)
 ```
 
 ## Run
@@ -43,6 +44,7 @@ meshtools3d/
     compare_cli.py      command line for 3D Mesh Compare
     section.py          cross-sections through reference and part (window, report, CLI)
     report.py           HTML deviation report
+    spacemouse.py       3D mouse: reads 3Dconnexion devices over USB HID, moves the camera
     cli.py              command-line interface
     gui/                the Qt windows: window.py, compare_window.py, dialogs.py, worker.py,
                         text.py, common.py (recent files, drag and drop, report branding)

@@ -45,6 +45,13 @@ CONTROLS = """
 <tr><td>Roll (spin in screen plane)</td><td>Ctrl + left-drag</td></tr>
 <tr><td>Pick a point</td><td>right-click on the model, or hover and press P</td></tr>
 </table>
+<h3>3D mouse (3Dconnexion SpaceMouse, SpacePilot...)</h3>
+<p>Works when the optional <i>hidapi</i> package is installed
+(<code>python -m pip install hidapi</code>). The model follows the cap: push, pull, lift,
+tilt and twist it the way you want the model to go. The device's buttons work too: Fit,
+Top / Front / Right, Iso, Roll, +/&minus; speed, Rotation and Pan/Zoom on/off, Dominant
+axis, and Menu for the settings (<i>View &gt; 3D mouse settings</i>), where you can set
+the speed and reverse any motion.</p>
 <h3>Keyboard</h3>
 <table cellpadding="3">
 <tr><td>Ctrl+O / Ctrl+S</td><td>Open / Save</td></tr>

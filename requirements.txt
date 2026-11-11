@@ -6,3 +6,5 @@ pyvistaqt
 pyside6
 # Optional: clean, topology-preserving file-size reduction (about 280 MB, GPL-3)
 # pymeshlab
+# Optional: 3Dconnexion 3D mouse (SpaceMouse, SpacePilot...) support
+# hidapi

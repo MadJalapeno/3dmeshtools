@@ -20,6 +20,7 @@ from ..files import MESH_FILTER, output_paths, read_mesh, save_matrix, save_stl
 from ..reduce import worker_env
 from ..report import (build_html, colour_limit, draw_histogram, extreme_labels, histogram_png,
                       render_views)
+from .spacemouse import SpaceMouseControl
 from .common import (ButtonRow, RecentFiles, ask_job, dropped_meshes, edit_branding,
                      install_error_handler, load_branding, run_and_exit)
 from .window import STRIP_STYLE
@@ -62,6 +63,10 @@ QUICK_START = """
     the part's outline coloured by deviation, with magnified <i>needles</i> showing the gap.
     Tick <i>Cut away the 3D view</i> to see the cut on the model, and <i>Add to report</i>
     to include the section in the report.</li>
+<li><b>3D mouse</b>: a 3Dconnexion SpaceMouse or SpacePilot moves the view (needs the
+    optional <i>hidapi</i> package: <code>python -m pip install hidapi</code>). Its Fit,
+    view, Iso and Roll buttons work too; <i>View &gt; 3D mouse settings</i> sets the speed
+    and reverses any motion.</li>
 <li><b>Export</b> an HTML report (Ctrl+E) to send to a client - with your logo and company
     details (<i>File &gt; Report branding</i>) and the job details you enter - or save the
     aligned part.</li>
@@ -145,6 +150,7 @@ class CompareWindow(QtWidgets.QMainWindow):
         self.p.enable_surface_point_picking(callback=self.on_pick, show_message=False,
                                             show_point=False, left_clicking=False)
         self.p.iren.add_observer("MouseMoveEvent", self._on_mouse_move)
+        self.spacemouse = SpaceMouseControl(self, self.p)  # 3D mouse, if there is one
         for ev in ("LeaveEvent", "MouseWheelForwardEvent", "MouseWheelBackwardEvent"):
             self.p.iren.add_observer(ev, lambda *a: self._hide_hover())
         try:
@@ -510,6 +516,8 @@ class CompareWindow(QtWidgets.QMainWindow):
         for name, fn in (("&Top", "view_xy"), ("F&ront", "view_xz"), ("Ri&ght", "view_yz"),
                          ("&Isometric", "view_isometric")):
             self._act(m, name, lambda fn=fn: (getattr(self.p, fn)(), self.p.render()))
+        m.addSeparator()
+        self._act(m, "3D &mouse settings...", lambda: self.spacemouse.show_settings())
 
         m = menu("&Help")
         self._act(m, "&Quick start", lambda: self._info("Quick start", QUICK_START), "F1")
@@ -1530,6 +1538,7 @@ class CompareWindow(QtWidgets.QMainWindow):
 
     def closeEvent(self, event):
         shutil.rmtree(self._tmp, ignore_errors=True)
+        self.spacemouse.close()
         self.p.close()
         super().closeEvent(event)
 

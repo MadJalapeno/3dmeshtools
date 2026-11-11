@@ -99,3 +99,64 @@ def test_compare_window_fits_and_reports(app, parts, tmp_path, monkeypatch):
     html = report.read_text(encoding="utf-8")
     assert "J-1" in html and "figure class='section'" in html
     w.close()
+
+
+class _FakeMouse:
+    """Stands in for a real 3D mouse: holds a deflection and queues button presses."""
+
+    def __init__(self, two_button=False):
+        from meshtools3d import spacemouse as SM
+        self.name = "Test mouse"
+        self.state = SM.State(two_button)
+        self.queue = []
+
+    def read(self):
+        out, self.queue = self.queue, []
+        return out
+
+    def close(self):
+        pass
+
+
+@pytest.mark.parametrize("which", ["tools", "compare"])
+def test_3d_mouse_moves_the_view(app, parts, which, monkeypatch):
+    from meshtools3d.gui.compare_window import CompareWindow
+    from meshtools3d.gui.window import AlignWindow
+    ref, scan = parts
+    w = AlignWindow(str(scan), None) if which == "tools" else CompareWindow(str(ref), str(scan))
+    w.show()
+    app.processEvents()
+    ctl = w.spacemouse
+    monkeypatch.setattr(w, "isActiveWindow", lambda: True)
+    ctl.dev = _FakeMouse()
+    cam = w.p.renderer.GetActiveCamera()
+    before = np.array(cam.GetPosition())
+    ctl.dev.state.t[:] = [250, 0, 0]          # push right
+    ctl.dev.state.r[:] = [0, 0, 250]          # and twist
+    ctl._t -= 0.03
+    ctl.poll()
+    assert not np.allclose(cam.GetPosition(), before)
+    ctl.dev.state.t[:] = 0
+    ctl.dev.state.r[:] = 0
+    ctl.dev.queue = ["Top"]
+    ctl.poll()
+    assert np.allclose(np.abs(cam.GetDirectionOfProjection()), [0, 0, 1], atol=1e-6)
+    speed = ctl.cfg["speed"]
+    ctl.button("+")
+    assert ctl.cfg["speed"] > speed
+    ctl.button("-")
+    ctl.button("Rotation")
+    assert not ctl.cfg["rotate"]
+    ctl.button("Rotation")
+    ctl.show_settings()
+    ctl.dialog.show_state(ctl.dev.state, ["Fit"])
+    assert "Fit" in ctl.dialog.button_label.text()
+    ctl.dialog.close()
+    # only the active window responds
+    monkeypatch.setattr(w, "isActiveWindow", lambda: False)
+    ctl.dev.state.t[:] = [250, 0, 0]
+    before = np.array(cam.GetPosition())
+    ctl.poll()
+    assert np.allclose(cam.GetPosition(), before)
+    ctl.dev = None
+    w.close()
