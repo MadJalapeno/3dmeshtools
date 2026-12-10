@@ -8,3 +8,7 @@ pyside6
 # pymeshlab
 # Optional: 3Dconnexion 3D mouse (SpaceMouse, SpacePilot...) support
 # hidapi
+# Optional: MCP server, so Claude can process meshes (3dmeshtools.py --mcp)
+# mcp
+# Optional: export sections as STEP surfaces (OpenCASCADE, about 50-70 MB)
+# cadquery-ocp

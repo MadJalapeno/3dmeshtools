@@ -1,4 +1,4 @@
-# 3D Mesh Tools 2.3.0
+# 3D Mesh Tools 2.4.0
 
 Check, repair, level, flatten, square up, measure, scale, re-origin and shrink STL meshes
 from 3D scans - and compare them with a CAD export or another mesh. Full guide: https://3dmeshtools.com
@@ -9,6 +9,7 @@ from 3D scans - and compare them with a CAD export or another mesh. Full guide: 
 python -m pip install numpy scipy pyvista pyvistaqt pyside6
 python -m pip install pymeshlab     # optional: clean, topology-preserving file-size reduction
 python -m pip install hidapi        # optional: 3Dconnexion 3D mouse (SpaceMouse, SpacePilot...)
+python -m pip install mcp cadquery-ocp   # optional: MCP server for Claude, STEP section export
 ```
 
 ## Run
@@ -23,6 +24,31 @@ python 3dmeshcompare.py ref.stl scan.stl --tol 0.1 --report report.html
 ```
 
 Keep `3dmeshtools.py` and `3dmeshcompare.py` next to the `meshtools3d` folder.
+
+## Use it from Claude (MCP server)
+
+`python 3dmeshtools.py --mcp` runs an MCP server, so Claude can open, check, repair, reduce,
+compare and section meshes, look at them, write deviation reports and export sections as
+flat STEP surfaces, without a window. Needs `pip install mcp` (and `cadquery-ocp` for STEP).
+
+Claude Desktop: Settings > Developer > Edit Config, and add (use your own paths):
+
+```json
+{
+  "mcpServers": {
+    "3dmeshtools": {
+      "command": "C:\\Users\\you\\AppData\\Local\\Programs\\Python\\Python313\\python.exe",
+      "args": ["C:\\Users\\you\\3dmeshtools\\3dmeshtools.py", "--mcp"]
+    }
+  }
+}
+```
+
+Claude Code: `claude mcp add 3dmeshtools -- python /path/to/3dmeshtools.py --mcp`
+
+Tools: open_mesh, list_meshes, check_mesh, repair_mesh, reduce_mesh, transform_mesh,
+compare_meshes, view_mesh, section, section_series, export_sections_step,
+deviation_report, save_mesh, undo, close_mesh.
 
 ## Layout
 
@@ -45,6 +71,8 @@ meshtools3d/
     section.py          cross-sections through reference and part (window, report, CLI)
     report.py           HTML deviation report
     spacemouse.py       3D mouse: reads 3Dconnexion devices over USB HID, moves the camera
+    step_sections.py    sections as flat STEP faces (OpenCASCADE)
+    mcp_server.py       MCP server: Claude can check, repair, compare, section and export
     cli.py              command-line interface
     gui/                the Qt windows: window.py, compare_window.py, dialogs.py, worker.py,
                         text.py, common.py (recent files, drag and drop, report branding)

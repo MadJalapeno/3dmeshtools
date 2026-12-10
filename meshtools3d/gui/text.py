@@ -34,6 +34,10 @@ P2 and the diameter of the circle through all three (pick 3 points round a hole)
 </ol>
 <p>Every step can be undone with Ctrl+Z. Drag a file onto the window to open it;
 <i>File &gt; Open recent</i> lists the last ten.</p>
+<p><b>Working with Claude:</b> line the scan up here and save it, then Claude can do the
+rest - check, repair, compare, cut sections and export them as flat STEP surfaces - through
+the MCP server (<tt>3dmeshtools.py --mcp</tt>; needs <tt>pip install mcp cadquery-ocp</tt>).
+See the README for setup.</p>
 """
 
 CONTROLS = """

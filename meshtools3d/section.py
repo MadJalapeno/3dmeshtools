@@ -118,8 +118,12 @@ def compute(ref, part, dev, plane, n_needles=70):
       pts (N, 2), pts_dev (N,)  points of the part outline
       needle_base, needle_tip_dir, needle_dev   needles (base on the reference outline)
       max / min: (2D point, deviation) of the largest + and - on this section
+    With dev=None (a plain scan, nothing compared) the outline is drawn in one colour.
     """
     o, n, u, v = plane["origin"], plane["normal"], plane["u"], plane["v"]
+    plain = dev is None
+    if plain:
+        dev = np.zeros(part.n_points)
     m = part.copy(deep=False)
     m.clear_data()
     m.point_data["deviation"] = np.asarray(dev, float)
@@ -135,7 +139,7 @@ def compute(ref, part, dev, plane, n_needles=70):
     pts = to2d(sp.points)
     pd = np.asarray(sp.point_data["deviation"], float)
     ps = _segments(sp)
-    out = {"plane": plane, "pts": pts, "pts_dev": pd, "part_seg": pts[ps],
+    out = {"plane": plane, "plain": plain, "pts": pts, "pts_dev": pd, "part_seg": pts[ps],
            "part_dev": pd[ps].mean(1), "ref_seg": np.zeros((0, 2, 2))}
     if sr is not None and sr.n_points:
         rp = to2d(sr.points)
@@ -205,8 +209,13 @@ def draw(ax, sec, tol, limit, mag=None, dark=False, title=None, show_needles=Tru
     if len(sec["ref_seg"]):
         ax.add_collection(LineCollection(sec["ref_seg"], colors=ref_c, linewidths=1.3,
                                          zorder=2))
-    ax.add_collection(LineCollection(sec["part_seg"], colors=col(sec["part_dev"]),
+    plain = sec.get("plain", False)
+    part_c = "#e0a526" if dark else "#c47f00"
+    ax.add_collection(LineCollection(sec["part_seg"],
+                                     colors=part_c if plain else col(sec["part_dev"]),
                                      linewidths=2.4, zorder=3))
+    if plain:
+        show_needles = False
     if mag is None:
         mag = nice_magnification(sec, tol)
     if show_needles and len(sec["needle_dev"]):
@@ -223,7 +232,7 @@ def draw(ax, sec, tol, limit, mag=None, dark=False, title=None, show_needles=Tru
     ax.autoscale_view()
     ax.set_aspect("equal", adjustable="datalim")  # fill the panel, true shape
     for key, colour in (("max", "#c62828"), ("min", "#1565c0")):
-        if sec[key] is None:
+        if plain or sec[key] is None:
             continue
         p, d = sec[key]
         ax.plot([p[0]], [p[1]], "o", ms=6, color=colour, zorder=6)
@@ -237,8 +246,11 @@ def draw(ax, sec, tol, limit, mag=None, dark=False, title=None, show_needles=Tru
     for s in ax.spines.values():
         s.set_color(fg)
     ax.grid(True, color="#44474d" if dark else "#e3e3e3", lw=0.5, zorder=0)
-    handles = [Line2D([], [], color=ref_c, lw=1.3, label="Reference"),
-               Line2D([], [], color="#2fbf4d", lw=2.4, label="Part (deviation colours)")]
+    handles = ([Line2D([], [], color=ref_c, lw=1.3, label="Reference")]
+               if len(sec["ref_seg"]) else [])
+    handles.append(Line2D([], [], color=part_c, lw=2.4, label="Section outline") if plain
+                   else Line2D([], [], color="#2fbf4d", lw=2.4,
+                               label="Part (deviation colours)"))
     if show_needles and len(sec["needle_dev"]):
         handles.append(Line2D([], [], color=fg, lw=1, label=f"Needles: gap ×{mag:g}"))
     leg = ax.legend(handles=handles, fontsize=7, loc="lower center", ncol=3,

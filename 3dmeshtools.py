@@ -6,6 +6,7 @@ Run this file:
     python 3dmeshtools.py                 opens the window (with a file browser)
     python 3dmeshtools.py part.stl        opens the window with a file
     python 3dmeshtools.py --help          command-line options (batch processing)
+    python 3dmeshtools.py --mcp           MCP server, so Claude can process meshes (pip install mcp)
 
 Keep it next to the "meshtools3d" folder - that's where the program lives.
 Requires: python -m pip install numpy pyvista pyvistaqt pyside6
@@ -46,7 +47,24 @@ def _check_deps(gui):
         sys.exit(1)
 
 
+def _run_mcp():
+    """MCP server for Claude and other AI clients. stdin/stdout carry the MCP conversation,
+    so never pause for input here; problems go to stderr (the client's log)."""
+    import importlib.util
+
+    if importlib.util.find_spec("mcp") is None:
+        sys.stderr.write("The MCP server needs the 'mcp' package:\n  \"%s\" -m pip install"
+                         " mcp\n" % sys.executable)
+        sys.exit(1)
+    from meshtools3d.mcp_server import main
+
+    main()
+
+
 if __name__ == "__main__":
+    if "--mcp" in sys.argv[1:]:
+        _run_mcp()
+        sys.exit(0)
     batch_flags = {"--info", "--remove-pieces", "--fill-holes", "--auto", "--target-mb",
                    "--apply-matrix", "--center", "--help", "-h", "--version"}
     gui = not any(a.split("=")[0] in batch_flags for a in sys.argv[1:])
