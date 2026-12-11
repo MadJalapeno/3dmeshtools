@@ -40,7 +40,12 @@ After compare_meshes, sections, views and exports of the compared part use its c
 Sections: pick a plane with axis + position (e.g. axis='Z', position=6), or with three
 points on the mesh (points=[[x,y,z],[x,y,z],[x,y,z]]) plus an optional offset.
 Use section_series to find good places to cut, section to look at one (it returns a
-picture), and export_sections_step to write flat STEP faces for CAD."""
+picture), and export_sections_step to write flat STEP faces for CAD.
+Slicing (3D Mesh Slice): slice_preview shows a set of cuts on the scan before anything is
+made - parallel slices every N mm, radial planes every N degrees around an axis, or rings
+(cylinders) every N mm of radius around an axis - and export_slices_step writes them as
+STEP surfaces (flat faces for slices and planes, cylindrical faces for rings). Always show
+the user slice_preview's picture and get their OK before exporting a large set."""
 
 mcp = _Server("3D Mesh Tools", instructions=INSTRUCTIONS)
 
@@ -594,6 +599,149 @@ def export_sections_step(name: str, path: str, sections: list[dict] | None = Non
             bits.append(f"{i['skipped_small']} tiny fragment(s) skipped")
         if not i["faces"] and not i["open_outlines"]:
             bits = ["misses the mesh"]
+        lines.append(f"  {i['section']}: " + ", ".join(bits))
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------------------
+# slicing (3D Mesh Slice)
+# ---------------------------------------------------------------------------------------
+
+def _slice_cuts(name, mode, axis, centre, spacing, angle_step, start, end):
+    from . import slicing as SL
+    from .slice_cli import resolve_centre
+
+    mesh, _, _, _ = _view_mesh(name)
+    if isinstance(centre, str) and centre not in ("origin", "middle"):
+        raise ValueError("centre must be 'origin', 'middle' or [x, y, z]")
+    c = resolve_centre(mesh, centre)
+    ax = axis if isinstance(axis, str) else [float(v) for v in axis]
+    if mode == "radial":
+        cuts = SL.radial_cuts(ax, angle_step, start or 0.0, c)
+    else:
+        cuts = SL.make_cuts(mesh, mode, ax, c, spacing=spacing, start=start, end=end)
+    if not cuts:
+        raise ValueError("those settings make no cuts through the mesh")
+    return mesh, cuts, c
+
+
+def _slice_picture(mesh, cuts, outlines, centre, axis, view, size=(1000, 700)):
+    import pyvista as pv
+
+    from . import slicing as SL
+    from .report import _png
+
+    p = pv.Plotter(off_screen=True, window_size=size)
+    p.set_background("white")
+    p.add_mesh(mesh, color="#c9b48a", opacity=0.35, specular=0.2)
+    tools = []
+    for cut in cuts:
+        if cut["kind"] == "cylinder":
+            lo, hi, _ = SL.extent(mesh, cut["axis"], cut["centre"])
+            ctr = cut["centre"] + cut["axis"] * (lo + hi) / 2
+            tools.append(pv.Cylinder(center=ctr, direction=cut["axis"], radius=cut["radius"],
+                                     height=(hi - lo) * 1.1 + 1e-6, resolution=90,
+                                     capping=False))
+        else:
+            c = np.asarray(mesh.center, float)
+            c = c - ((c - cut["origin"]) @ cut["normal"]) * cut["normal"]
+            tools.append(pv.Plane(center=c, direction=cut["normal"], i_size=1.2 * mesh.length,
+                                  j_size=1.2 * mesh.length))
+    if tools:
+        p.add_mesh(pv.merge(tools), color="#4a90d9", opacity=0.12)
+    lines = [pv.lines_from_points(np.asarray(q, float)) for qs in outlines for q in qs
+             if len(q) > 1]
+    if lines:
+        p.add_mesh(pv.merge(lines), color="#d84315", line_width=3)
+    if cuts and (cuts[0]["kind"] == "cylinder" or "angle" in cuts[0]):
+        a = SL.axis_vector(axis if isinstance(axis, str) else list(axis))
+        L = 0.7 * mesh.length
+        c = np.asarray(centre, float)
+        p.add_mesh(pv.Line(c - L * a, c + L * a), color="red", line_width=3)
+    p.add_axes(color="black")
+    views = {"iso": p.view_isometric, "top": p.view_xy, "front": p.view_xz,
+             "right": p.view_yz}
+    views.get(view, p.view_isometric)()
+    p.reset_camera()
+    data = _png(p.screenshot(return_img=True))
+    p.close()
+    return data
+
+
+@tool
+def slice_preview(name: str, mode: str = "parallel", axis: str | list[float] = "Z",
+                  centre: str | list[float] = "origin", spacing: float = 5.0,
+                  angle_step: float = 30.0, start: float | None = None,
+                  end: float | None = None, view: str = "iso", picture: bool = True):
+    """
+    Plan a set of cuts and show them on the scan (nothing is made yet).
+    mode: 'parallel' (flat slices square to the axis every `spacing` mm), 'radial' (flat
+    planes containing the axis every `angle_step` degrees; each cuts both sides, so 0-180
+    covers all round) or 'rings' (cylinders around the axis every `spacing` mm of radius).
+    axis: 'X', 'Y', 'Z' or a direction [x, y, z]. centre: the point the axis goes through:
+    'origin', 'middle' (of the part's extents) or [x, y, z].
+    start/end: first/last slice position or ring radius (default: cover the part; slices
+    land on multiples of the spacing); for radial, start is the first angle.
+    view: iso, top, front or right. Returns a summary and a picture of the cuts.
+    """
+    from . import slicing as SL
+
+    mesh, cuts, c = _slice_cuts(name, mode, axis, centre, spacing, angle_step, start, end)
+    outlines = [SL.outline_curves(mesh, cut) for cut in cuts] if len(cuts) <= 80 else []
+    lines = [f"{SL.describe_cuts(cuts)} through '{name}' (axis {SL.axis_name(axis)} through"
+             f" {tuple(round(v, 3) for v in c)}):"]
+    for cut, out in zip(cuts, outlines or [None] * len(cuts)):
+        if out is None:
+            lines.append(f"  {cut['label']}")
+        else:
+            lines.append(f"  {cut['label']}: {len(out)} outline(s)" if out
+                         else f"  {cut['label']}: misses the mesh")
+    text = "\n".join(lines)
+    if not picture:
+        return text
+    data = _slice_picture(mesh, cuts, outlines, c, axis, view)
+    return [text, Image(data=data, format="png")]
+
+
+@tool
+def export_slices_step(name: str, path: str, mode: str = "parallel",
+                       axis: str | list[float] = "Z", centre: str | list[float] = "origin",
+                       spacing: float = 5.0, angle_step: float = 30.0,
+                       start: float | None = None, end: float | None = None,
+                       edges: str = "spline", point_spacing: float = 0.0,
+                       smoothing: int = 2) -> str:
+    """
+    Make the cuts planned with slice_preview (same settings) and write them to one STEP
+    file: flat faces for parallel slices and radial planes, cylindrical faces for rings,
+    holes included, one named surface body per cut (e.g. 'Ring r = 10.000 about Z'), mm.
+    Outlines that don't close (a cut across a hole in the scan) are written as curves.
+    edges: 'spline' (lines and splines split at sharp corners) or 'polyline' (exact
+    straight segments). point_spacing 0 = automatic; smoothing: noise passes 0-5.
+    """
+    from . import slicing as SL
+    from . import step_sections as T
+
+    if not T.available():
+        raise ValueError("STEP export needs the OpenCASCADE package: pip install cadquery-ocp")
+    mesh, cuts, _ = _slice_cuts(name, mode, axis, centre, spacing, angle_step, start, end)
+    built = SL.build(mesh, cuts, edges, point_spacing or None, int(smoothing))
+    p = _path(path)
+    if p.suffix.lower() not in (".step", ".stp"):
+        p = p.with_suffix(".step")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    SL.write(str(p), built)
+    lines = [f"Wrote {p} ({p.stat().st_size / 1e6:.2f} MB): {SL.describe_cuts(cuts)}"]
+    for _, shape, i in built:
+        if shape is None:
+            lines.append(f"  {i['section']}: misses the mesh")
+            continue
+        bits = [f"{i['faces']} face(s)", f"area {i['area']:.3f}"]
+        if i["holes"]:
+            bits.insert(1, f"{i['holes']} hole(s)")
+        if i["open_outlines"]:
+            bits.append(f"{i['open_outlines']} open outline(s) written as curves")
+        if i["failed"]:
+            bits.append(f"{i['failed']} outline(s) couldn't be made into faces")
         lines.append(f"  {i['section']}: " + ", ".join(bits))
     return "\n".join(lines)
 

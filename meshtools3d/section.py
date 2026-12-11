@@ -67,6 +67,8 @@ def offset_range(plane, *meshes):
 
 
 def describe(plane):
+    if plane.get("label"):
+        return plane["label"]
     if plane["axis"]:
         return f"Section {plane['axis']} = {plane['offset']:.3f}"
     return f"Section through 3 points, offset {plane['offset']:+.3f}"

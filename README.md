@@ -1,7 +1,15 @@
-# 3D Mesh Tools 2.4.0
+# 3D Mesh Tools 2.5.0
 
 Check, repair, level, flatten, square up, measure, scale, re-origin and shrink STL meshes
-from 3D scans - and compare them with a CAD export or another mesh. Full guide: https://3dmeshtools.com
+from 3D scans, compare them with a CAD export or another mesh, and slice them into STEP
+surfaces. Full guide: https://3dmeshtools.com
+
+Three programs share the `meshtools3d` package:
+
+- **3D Mesh Tools** (`3dmeshtools.py`) - check, repair, level, position and reduce a scan
+- **3D Mesh Compare** (`3dmeshcompare.py`) - deviation of a scan from a reference, with reports
+- **3D Mesh Slice** (`3dmeshslice.py`) - slice a scan into STEP surfaces: flat slices every
+  X mm, flat planes every X degrees around an axis, or cylindrical rings around an axis
 
 ## Install
 
@@ -9,7 +17,8 @@ from 3D scans - and compare them with a CAD export or another mesh. Full guide: 
 python -m pip install numpy scipy pyvista pyvistaqt pyside6
 python -m pip install pymeshlab     # optional: clean, topology-preserving file-size reduction
 python -m pip install hidapi        # optional: 3Dconnexion 3D mouse (SpaceMouse, SpacePilot...)
-python -m pip install mcp cadquery-ocp   # optional: MCP server for Claude, STEP section export
+python -m pip install shapely cadquery-ocp   # 3D Mesh Slice and STEP section export (~60 MB)
+python -m pip install mcp           # optional: MCP server for Claude
 ```
 
 ## Run
@@ -21,9 +30,14 @@ python 3dmeshtools.py --help          # command-line (batch) options
 
 python 3dmeshcompare.py               # compare a scan with a reference mesh
 python 3dmeshcompare.py ref.stl scan.stl --tol 0.1 --report report.html
+
+python 3dmeshslice.py                 # slice a scan into STEP surfaces
+python 3dmeshslice.py scan.stl --mode rings --axis Z --spacing 5 --step rings.step
+python 3dmeshslice.py scan.stl --mode radial --axis X --centre middle --angle 30 --step r.step
+python 3dmeshslice.py scan.stl --mode parallel --axis Y --spacing 10 --step slices.step
 ```
 
-Keep `3dmeshtools.py` and `3dmeshcompare.py` next to the `meshtools3d` folder.
+Keep the three `.py` launchers next to the `meshtools3d` folder.
 
 ## Use it from Claude (MCP server)
 
@@ -48,7 +62,8 @@ Claude Code: `claude mcp add 3dmeshtools -- python /path/to/3dmeshtools.py --mcp
 
 Tools: open_mesh, list_meshes, check_mesh, repair_mesh, reduce_mesh, transform_mesh,
 compare_meshes, view_mesh, section, section_series, export_sections_step,
-deviation_report, save_mesh, undo, close_mesh.
+slice_preview, export_slices_step, deviation_report, save_mesh, undo, close_mesh.
+`3dmeshslice.py --mcp` starts the same server.
 
 ## Layout
 
@@ -72,10 +87,13 @@ meshtools3d/
     report.py           HTML deviation report
     spacemouse.py       3D mouse: reads 3Dconnexion devices over USB HID, moves the camera
     step_sections.py    sections as flat STEP faces (OpenCASCADE)
+    slicing.py          3D Mesh Slice: parallel / radial / ring cut sets, cylindrical faces
+    slice_cli.py        3D Mesh Slice command line
     mcp_server.py       MCP server: Claude can check, repair, compare, section and export
     cli.py              command-line interface
-    gui/                the Qt windows: window.py, compare_window.py, dialogs.py, worker.py,
-                        text.py, common.py (recent files, drag and drop, report branding)
+    gui/                the Qt windows: window.py, compare_window.py, slice_window.py,
+                        dialogs.py, worker.py, spacemouse.py, text.py, common.py (recent
+                        files, drag and drop, report branding)
 tests/                  python -m pytest tests
 ```
 

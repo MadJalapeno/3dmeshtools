@@ -38,6 +38,8 @@ P2 and the diameter of the circle through all three (pick 3 points round a hole)
 rest - check, repair, compare, cut sections and export them as flat STEP surfaces - through
 the MCP server (<tt>3dmeshtools.py --mcp</tt>; needs <tt>pip install mcp cadquery-ocp</tt>).
 See the README for setup.</p>
+<p><b>Slicing into STEP surfaces</b> (flat slices, radial planes or cylindrical rings) is in
+<b>3D Mesh Slice</b>: run <tt>3dmeshslice.py</tt>.</p>
 """
 
 CONTROLS = """

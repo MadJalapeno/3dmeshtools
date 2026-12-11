@@ -2,4 +2,5 @@
 pytest
 pyflakes
 mcp
+shapely
 cadquery-ocp; python_version >= "3.11"

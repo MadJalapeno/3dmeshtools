@@ -160,3 +160,46 @@ def test_3d_mouse_moves_the_view(app, parts, which, monkeypatch):
     assert np.allclose(cam.GetPosition(), before)
     ctl.dev = None
     w.close()
+
+
+def test_slice_window_previews_and_exports(app, tmp_path, monkeypatch):
+    import importlib.util
+
+    from meshtools3d import files, step_sections as T
+    from meshtools3d.gui.slice_window import SliceWindow
+    disc = pv.Cylinder(center=(0, 0, 0), direction=(0, 0, 1), radius=20, height=6,
+                       resolution=120, capping=True).triangulate().clean()
+    files.save_stl(disc, tmp_path / "disc.stl")
+    w = SliceWindow()
+    w.show()
+    app.processEvents()
+    w.open_path(str(tmp_path / "disc.stl"))
+    w.axis.setCurrentText("Z")              # (the window remembers the last settings)
+    w.centre_mode.setCurrentIndex(0)
+    w.auto_range.setChecked(True)
+    w.mode_btns["rings"].setChecked(True)
+    w.spacing.setValue(5)
+    w.update_cuts()
+    assert len(w.cuts) == 3 and len(w.outlines) == 3
+    w.mode_btns["radial"].setChecked(True)
+    w.angle.setValue(60)
+    w.update_cuts()
+    assert len(w.cuts) == 3
+    w.mode_btns["parallel"].setChecked(True)
+    w.axis.setCurrentText("X")
+    w.spacing.setValue(10)
+    w.update_cuts()
+    assert [c["offset"] for c in w.cuts] == [-10, 0, 10]
+    if T.available() and importlib.util.find_spec("shapely"):
+        w.on_preview()
+        assert w.built is not None and w.results.count() == 3
+        out = tmp_path / "out.step"
+        from qtpy import QtWidgets
+        monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName",
+                            staticmethod(lambda *a, **k: (str(out), "")))
+        w.on_export()
+        assert out.exists()
+        w.spacing.setValue(5)          # settings change: the preview is out of date
+        w.update_cuts()
+        assert w.built is None
+    w.close()

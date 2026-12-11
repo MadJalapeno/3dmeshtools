@@ -41,17 +41,32 @@ def outline_loops(mesh, plane, close_gap=None):
     P = np.asarray(sl.points, float) - o
     P2 = np.c_[P @ u, P @ v]
     seg = S._segments(sl)
-    # merge points that coincide (the cutter normally shares them already)
     span = float(np.ptp(P2, axis=0).max()) or 1.0
-    key = np.round(P2 / (span * 1e-9)).astype(np.int64)
+    loops = chain_segments(P2, seg, 0.005 * span if close_gap is None else close_gap)
+    for lp in loops:
+        p = lp["pts"]
+        d = np.diff(np.vstack([p, p[:1]]) if lp["closed"] else p, axis=0)
+        lp["length"] = float(np.linalg.norm(d, axis=1).sum())
+        lp["area"] = float(_signed_area(p)) if lp["closed"] else 0.0
+    loops.sort(key=lambda lp: -abs(lp["area"]))
+    return loops
+
+
+def chain_segments(P, seg, close_gap):
+    """
+    Join line segments (index pairs into points P, any dimension) into outlines.
+    Returns [{"pts": (N, d) points in order, "closed": bool}]; closed outlines don't
+    repeat their first point. Open pieces whose ends meet within close_gap are joined.
+    """
+    P = np.asarray(P, float)
+    span = float(np.ptp(P, axis=0).max()) or 1.0
+    # merge points that coincide (cutters normally share them already)
+    key = np.round(P / (span * 1e-9)).astype(np.int64)
     _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
     inv = inv.ravel()
-    pts = P2[first]
-    seg = inv[seg]
+    pts = P[first]
+    seg = inv[np.asarray(seg, dtype=np.int64)]
     seg = seg[seg[:, 0] != seg[:, 1]]
-    if close_gap is None:
-        close_gap = 0.005 * span
-
     adj = {}
     for i, (a, b) in enumerate(seg):
         adj.setdefault(int(a), []).append((i, int(b)))
@@ -101,12 +116,6 @@ def outline_loops(mesh, plane, close_gap=None):
         closed = len(c) > 2 and np.linalg.norm(c[0] - c[-1]) <= close_gap
         loops.append({"pts": c[:-1] if closed and np.allclose(c[0], c[-1]) else c,
                       "closed": closed})
-    for lp in loops:
-        p = lp["pts"]
-        d = np.diff(np.vstack([p, p[:1]]) if lp["closed"] else p, axis=0)
-        lp["length"] = float(np.linalg.norm(d, axis=1).sum())
-        lp["area"] = float(_signed_area(p)) if lp["closed"] else 0.0
-    loops.sort(key=lambda lp: -abs(lp["area"]))
     return loops
 
 
@@ -250,40 +259,21 @@ def snap_corners(p, corners, closed, spacing, k=5):
     return p
 
 
-def _edges_for(plane, p, closed, edge, spacing, smoothing):
-    """OCC edges for one outline (2D points): lines and splines split at sharp corners."""
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
-    from OCP.GeomAPI import GeomAPI_Interpolate
-    from OCP.gp import gp_Pnt
-
-    try:                         # OCP 7.x
-        from OCP.TColgp import TColgp_HArray1OfPnt as HArray
-    except ImportError:          # OCP 8 renamed the collections
-        from OCP.collections import HArray1_gp_Pnt as HArray
-
-    def pnt(q):
-        x, y, z = _to3d(plane, np.asarray(q, float)[None])[0]
-        return gp_Pnt(float(x), float(y), float(z))
+def outline_pieces(p, closed, edge, spacing, smoothing):
+    """
+    Split an evenly spaced 2D outline into pieces for CAD edges:
+    ("line", a, b) for straight runs, ("spline", points, periodic) for curved runs,
+    breaking at sharp corners (snapped onto the true corner).
+    """
+    if edge == "polyline":
+        run = np.vstack([p, p[:1]]) if closed else p
+        return [("line", run[i], run[i + 1]) for i in range(len(run) - 1)]
 
     def spline(run, periodic=False):
         if smoothing:
             run = smooth(run, smoothing, closed=periodic)   # ends stay put when open
-        arr = HArray(1, len(run))
-        for i, q in enumerate(run, 1):
-            arr.SetValue(i, pnt(q))
-        it = GeomAPI_Interpolate(arr, periodic, 1e-9)
-        it.Perform()
-        if not it.IsDone():
-            raise RuntimeError("spline")
-        return BRepBuilderAPI_MakeEdge(it.Curve()).Edge()
+        return ("spline", run, periodic)
 
-    def lines(run):
-        return [BRepBuilderAPI_MakeEdge(pnt(run[i]), pnt(run[i + 1])).Edge()
-                for i in range(len(run) - 1)]
-
-    if edge == "polyline":
-        run = np.vstack([p, p[:1]]) if closed else p
-        return lines(run)
     corners = find_corners(p, closed)
     p = snap_corners(p, corners, closed, spacing)
     if closed and not corners:
@@ -295,8 +285,7 @@ def _edges_for(plane, p, closed, edge, spacing, smoothing):
         cuts = [c - k if c >= k else c - k + len(p) for c in corners] + [len(p)]
     else:
         q = p
-        cuts = [0] + [c for c in corners] + [len(p) - 1]
-        cuts = sorted(set(cuts))
+        cuts = sorted(set([0] + list(corners) + [len(p) - 1]))
     out = []
     for i0, i1 in zip(cuts[:-1], cuts[1:]):
         run = q[i0:i1 + 1]
@@ -311,9 +300,83 @@ def _edges_for(plane, p, closed, edge, spacing, smoothing):
         nrm = np.array([-chord[1], chord[0]]) / L
         straight = np.abs((run - run[0]) @ nrm).max() <= 0.35 * spacing
         if straight or len(run) < 4:
-            out += lines(run[[0, -1]])
+            out.append(("line", run[0], run[-1]))
         else:
             out.append(spline(run))
+    return out
+
+
+def _harray(points, dim):
+    """OCC array of 2D or 3D points (class names differ between OCP 7 and 8)."""
+    from OCP.gp import gp_Pnt, gp_Pnt2d
+
+    if dim == 3:
+        try:
+            from OCP.TColgp import TColgp_HArray1OfPnt as H
+        except ImportError:
+            from OCP.collections import HArray1_gp_Pnt as H
+        make = gp_Pnt
+    else:
+        try:
+            from OCP.TColgp import TColgp_HArray1OfPnt2d as H
+        except ImportError:
+            from OCP.collections import HArray1_gp_Pnt2d as H
+        make = gp_Pnt2d
+    arr = H(1, len(points))
+    for i, q in enumerate(points, 1):
+        arr.SetValue(i, make(*map(float, q)))
+    return arr
+
+
+def _edges_for(plane, p, closed, edge, spacing, smoothing):
+    """OCC edges for one outline (2D points) in a flat plane."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+    from OCP.GeomAPI import GeomAPI_Interpolate
+    from OCP.gp import gp_Pnt
+
+    def pnt(q):
+        return gp_Pnt(*map(float, _to3d(plane, np.asarray(q, float)[None])[0]))
+
+    out = []
+    for piece in outline_pieces(p, closed, edge, spacing, smoothing):
+        if piece[0] == "line":
+            out.append(BRepBuilderAPI_MakeEdge(pnt(piece[1]), pnt(piece[2])).Edge())
+        else:
+            run, periodic = piece[1], piece[2]
+            it = GeomAPI_Interpolate(_harray(_to3d(plane, run), 3), periodic, 1e-9)
+            it.Perform()
+            if not it.IsDone():
+                raise RuntimeError("spline")
+            out.append(BRepBuilderAPI_MakeEdge(it.Curve()).Edge())
+    return out
+
+
+def edges_on_surface(surface, pieces, to_uv):
+    """OCC edges lying on a surface, from 2D pieces mapped to its (u, v) parameters."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+    from OCP.BRepLib import BRepLib
+    from OCP.Geom2d import Geom2d_Line
+    from OCP.Geom2dAPI import Geom2dAPI_Interpolate
+    from OCP.gp import gp_Dir2d, gp_Pnt2d
+
+    out = []
+    for piece in pieces:
+        if piece[0] == "line":
+            a, b = to_uv(np.asarray([piece[1], piece[2]]))
+            length = float(np.linalg.norm(b - a))
+            if length < 1e-12:
+                continue
+            line = Geom2d_Line(gp_Pnt2d(*map(float, a)), gp_Dir2d(*map(float, b - a)))
+            e = BRepBuilderAPI_MakeEdge(line, surface, 0.0, length).Edge()
+        else:
+            uv = to_uv(piece[1])
+            it = Geom2dAPI_Interpolate(_harray(uv, 2), piece[2], 1e-9)
+            it.Perform()
+            if not it.IsDone():
+                raise RuntimeError("spline")
+            e = BRepBuilderAPI_MakeEdge(it.Curve(), surface).Edge()
+        BRepLib.BuildCurves3d_s(e)
+        out.append(e)
     return out
 
 
@@ -334,7 +397,6 @@ def _wire(plane, p, closed, edge, spacing, smoothing):
 
 def _face(plane, outer, holes):
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
-    from OCP.BRepCheck import BRepCheck_Analyzer
     from OCP.gp import gp_Ax3, gp_Dir, gp_Pln, gp_Pnt
     from OCP.ShapeFix import ShapeFix_Face
 
@@ -347,10 +409,26 @@ def _face(plane, outer, holes):
     fix = ShapeFix_Face(mf.Face())
     fix.FixOrientationMode = 1
     fix.Perform()
-    face = fix.Face()
-    if not BRepCheck_Analyzer(face).IsValid():
+    return checked_face(fix.Face())
+
+
+def checked_face(face):
+    """The face if it's valid, else after OpenCASCADE's general fixer (tolerances of
+    spline edges), else None."""
+    from OCP.BRepCheck import BRepCheck_Analyzer
+    from OCP.ShapeFix import ShapeFix_Shape
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+
+    if BRepCheck_Analyzer(face).IsValid():
+        return face
+    sf = ShapeFix_Shape(face)
+    sf.Perform()
+    fixed = sf.Shape()
+    if not BRepCheck_Analyzer(fixed).IsValid():
         return None
-    return face
+    ex = TopExp_Explorer(fixed, TopAbs_FACE)
+    return ex.Current() if ex.More() else None
 
 
 def face_area(shape):
