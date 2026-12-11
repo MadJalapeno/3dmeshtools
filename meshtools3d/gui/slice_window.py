@@ -44,7 +44,8 @@ QUICK_START = """
   part, or your own point. The cutting planes or cylinders are shown as you change the
   settings, with the outlines where they meet the scan.</li>
 <li><b>Preview surfaces</b> (Ctrl+P) builds the actual surfaces exactly as they'll be
-    exported, so you can check them before saving. Each cut gets its own colour.</li>
+    exported, so you can check them before saving. Each cut gets its own colour, or pick one
+    colour for them all (and a colour for the scan) under <i>Show</i>.</li>
 <li><b>Export STEP</b> (Ctrl+E): one STEP file with each cut as a separate named surface body
     (e.g. <i>Ring r = 10.000 about Z</i>), in mm. In SOLIDWORKS they import as surface bodies
     to sketch on, convert edges from, or loft between.</li>
@@ -120,6 +121,7 @@ class SliceWindow(QtWidgets.QMainWindow):
         self._build_menus()
         self._load_settings()
         self._mode_changed()
+        self.slice_swatch.setEnabled(self.slice_mode.currentIndex() == 1)
         self.status("Open a scan to start.")
         if path:
             QtCore.QTimer.singleShot(0, lambda: self.open_path(path))
@@ -278,6 +280,21 @@ class SliceWindow(QtWidgets.QMainWindow):
         self.show_outlines.setChecked(True)
         self.show_outlines.toggled.connect(lambda _v: self.update_cuts())
         f.addRow(self.show_outlines)
+        self.scan_color = self.settings.value("scan_color", MESH_COLOR)
+        self.slice_color = self.settings.value("slice_color", "#4fc3f7")
+        self.scan_swatch = self._swatch(g, self.scan_color, "Colour of the scan",
+                                        lambda c: self._set_color("scan_color", c))
+        f.addRow("Scan colour", self.scan_swatch)
+        row = QtWidgets.QHBoxLayout()
+        self.slice_mode = QtWidgets.QComboBox(g)
+        self.slice_mode.addItems(["A colour for each cut", "All one colour:"])
+        self.slice_mode.setCurrentIndex(int(self.settings.value("slice_color_mode", 0)))
+        self.slice_mode.currentIndexChanged.connect(self._slice_mode_changed)
+        row.addWidget(self.slice_mode, 1)
+        self.slice_swatch = self._swatch(g, self.slice_color, "Colour of the slices",
+                                         lambda c: self._set_color("slice_color", c))
+        row.addWidget(self.slice_swatch)
+        f.addRow("Slices", row)
         v.addWidget(g)
 
         row = QtWidgets.QHBoxLayout()
@@ -306,6 +323,50 @@ class SliceWindow(QtWidgets.QMainWindow):
         outer.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
         outer.setMinimumWidth(380)
         return outer
+
+    def _swatch(self, parent, color, tip, on_pick):
+        b = QtWidgets.QPushButton(parent)
+        b.setFixedSize(46, 22)
+        b.setToolTip(tip + " - click to change")
+        b.clicked.connect(lambda _=False: self._pick_color(b, on_pick))
+        self._paint_swatch(b, color)
+        return b
+
+    def _paint_swatch(self, b, color):
+        b.setStyleSheet(f"QPushButton {{ background: {color}; border: 1px solid #8a8d93;"
+                        " border-radius: 3px; }")
+        b.setProperty("color", color)
+
+    def _pick_color(self, b, on_pick):
+        c = QtWidgets.QColorDialog.getColor(QtGui.QColor(b.property("color")), self,
+                                            "Choose a colour")
+        if c.isValid():
+            self._paint_swatch(b, c.name())
+            on_pick(c.name())
+
+    def _set_color(self, key, color):
+        setattr(self, key, color)
+        self.settings.setValue(key, color)
+        if key == "slice_color" and self.slice_mode.currentIndex() == 0:
+            self.slice_mode.setCurrentIndex(1)        # picking a colour means "use it"
+            return
+        self._recolour()
+
+    def _slice_mode_changed(self, i):
+        self.settings.setValue("slice_color_mode", i)
+        self.slice_swatch.setEnabled(i == 1)
+        self._recolour()
+
+    def _recolour(self):
+        if self.built is not None:
+            self._fill_results()
+        self._redraw()
+
+    def cut_color(self, i):
+        """Display colour of cut number i."""
+        if self.slice_mode.currentIndex() == 1:
+            return self.slice_color
+        return CUT_COLORS[i % len(CUT_COLORS)]
 
     def _build_menus(self):
         mb = self.menuBar()
@@ -608,7 +669,7 @@ class SliceWindow(QtWidgets.QMainWindow):
             return
         op = self.opacity.value() / 100.0
         if op > 0:
-            p.add_mesh(self.mesh, color=MESH_COLOR, opacity=op, specular=0.2, name="scan",
+            p.add_mesh(self.mesh, color=self.scan_color, opacity=op, specular=0.2, name="scan",
                        reset_camera=False, render=False, pickable=False)
         shown = [i for i in range(len(self.cuts)) if self._only is None or i == self._only]
         if self.built is not None:
@@ -623,15 +684,22 @@ class SliceWindow(QtWidgets.QMainWindow):
                     meshes.append(m)
             if meshes:
                 allm = pv.merge(meshes)
-                from matplotlib.colors import ListedColormap
-                p.add_mesh(allm, scalars="cut", cmap=ListedColormap(CUT_COLORS),
-                           clim=(-0.5, len(CUT_COLORS) - 0.5), show_scalar_bar=False,
-                           opacity=0.9, name="faces", reset_camera=False, render=False,
-                           specular=0.3, pickable=False)
+                if self.slice_mode.currentIndex() == 1:
+                    p.add_mesh(allm, color=self.slice_color, opacity=0.9, name="faces",
+                               reset_camera=False, render=False, specular=0.2,
+                               ambient=0.45, diffuse=0.7, pickable=False)
+                else:
+                    from matplotlib.colors import ListedColormap
+                    p.add_mesh(allm, scalars="cut", cmap=ListedColormap(CUT_COLORS),
+                               clim=(-0.5, len(CUT_COLORS) - 0.5), show_scalar_bar=False,
+                               opacity=0.9, name="faces", reset_camera=False,
+                               render=False, specular=0.2, ambient=0.45, diffuse=0.7,
+                               pickable=False)
         elif self.show_tools.isChecked() and self.cuts:
             size = 1.2 * self.mesh.length
             tools = [self._tool_mesh(self.cuts[i], size) for i in shown]
-            p.add_mesh(pv.merge(tools), color="#9fd3ff", opacity=0.12, name="tools",
+            tool_c = self.slice_color if self.slice_mode.currentIndex() == 1 else "#9fd3ff"
+            p.add_mesh(pv.merge(tools), color=tool_c, opacity=0.15, name="tools",
                        reset_camera=False, render=False, pickable=False,
                        show_edges=False)
         lines = []
@@ -715,8 +783,7 @@ class SliceWindow(QtWidgets.QMainWindow):
             if shape is None:
                 bits = ["misses the scan"]
             item = QtWidgets.QListWidgetItem(f"{cut['label']}:  " + ", ".join(bits))
-            n = self.results.count()
-            item.setForeground(QtGui.QColor(CUT_COLORS[n % len(CUT_COLORS)]))
+            item.setForeground(QtGui.QColor(self.cut_color(self.results.count())))
             self.results.addItem(item)
         warn = []
         if opens:
@@ -790,8 +857,8 @@ class SliceWindow(QtWidgets.QMainWindow):
             b = [("Preview surfaces  (Ctrl+P)", self.on_preview, True),
                  ("Export STEP...  (Ctrl+E)", self.on_export, False)]
         else:
-            t = ("<b>Preview</b> of the surfaces that will be exported, one colour per cut."
-                 " Change a setting to go back to setting up.")
+            t = ("<b>Preview</b> of the surfaces that will be exported. Click a cut in the list"
+                 " to show just that one; change a setting to go back to setting up.")
             b = [("✔  Export STEP...  (Ctrl+E)", self.on_export, True)]
         self.hint.setText(t)
         self.btn_row.set(b)

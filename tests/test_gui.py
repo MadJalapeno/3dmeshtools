@@ -202,4 +202,19 @@ def test_slice_window_previews_and_exports(app, tmp_path, monkeypatch):
         w.spacing.setValue(5)          # settings change: the preview is out of date
         w.update_cuts()
         assert w.built is None
+    # colours: picking a slice colour switches to one colour; the scan colour is used
+    w._set_color("slice_color", "#ff7043")
+    assert w.slice_mode.currentIndex() == 1 and w.cut_color(5) == "#ff7043"
+    w._set_color("scan_color", "#123456")
+    assert w.settings.value("scan_color") == "#123456"
+    w.slice_mode.setCurrentIndex(0)
+    assert w.cut_color(0) != w.cut_color(1)
+    # 3D mouse window: without hidapi it offers to install it, bars greyed out
+    from meshtools3d import spacemouse as SM
+    monkeypatch.setattr(SM, "available", lambda: False)
+    w.spacemouse.show_settings()
+    d = w.spacemouse.dialog
+    assert not d.install.isHidden() and d.reconnect.isHidden()
+    assert not any(b.isEnabled() for b in d.bars.values())
+    d.close()
     w.close()

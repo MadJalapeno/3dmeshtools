@@ -6,7 +6,7 @@ Optional: does nothing unless the `hidapi` package is installed and a device is 
 
 import time
 
-from qtpy import QtCore, QtWidgets
+from qtpy import QtCore, QtGui, QtWidgets
 
 from .. import spacemouse as SM
 
@@ -47,8 +47,8 @@ class SpaceMouseControl(QtCore.QObject):
         self.win, self.p = window, plotter
         self.cfg = _load_cfg()
         self.dev = None
-        self.reason = ("the optional hidapi package isn't installed - see"
-                       " Help for how to add it") if not SM.available() else "looking..."
+        self.reason = ("3D mouse support isn't installed yet (the small hidapi package)"
+                       if not SM.available() else "looking...")
         self.last_buttons = []
         self.dialog = None
         self._t = time.monotonic()
@@ -63,6 +63,13 @@ class SpaceMouseControl(QtCore.QObject):
             self._retry.start()
 
     # ---- connection ---------------------------------------------------------------
+
+    def start(self):
+        """Start looking for a device (after hidapi has been installed)."""
+        if SM.available() and self.dev is None:
+            self.connect_device()
+            if self.dev is None:
+                self._retry.start()
 
     def connect_device(self, announce=True):
         if self.dev is not None:
@@ -184,6 +191,38 @@ class SpaceMouseControl(QtCore.QObject):
             self.dialog.load()
 
 
+class CentreBar(QtWidgets.QWidget):
+    """A bar that fills from the middle: left for negative, right for positive."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.value = 0.0
+        self.setFixedHeight(12)
+        self.setMinimumWidth(160)
+
+    def set(self, v):
+        v = max(-1.0, min(1.0, float(v)))
+        if v != self.value:
+            self.value = v
+            self.update()
+
+    def paintEvent(self, event):
+        p = QtGui.QPainter(self)
+        r = self.rect().adjusted(0, 0, -1, -1)
+        on = self.isEnabled()
+        p.setPen(QtGui.QColor("#9a9da3" if on else "#c8cacf"))
+        p.setBrush(QtGui.QColor("#f2f3f5" if on else "#e6e7ea"))
+        p.drawRect(r)
+        mid = r.left() + r.width() // 2
+        p.drawLine(mid, r.top(), mid, r.bottom())
+        if on and self.value:
+            w = int(round(abs(self.value) * r.width() / 2))
+            x = mid if self.value > 0 else mid - w
+            p.fillRect(QtCore.QRect(x, r.top() + 2, w, r.height() - 3),
+                       QtGui.QColor("#2e9e46"))
+        p.end()
+
+
 class SettingsDialog(QtWidgets.QDialog):
     AXES = (("pan_x", "Pan left / right", "invert_pan_x"),
             ("pan_y", "Pan up / down", "invert_pan_y"),
@@ -236,11 +275,7 @@ class SettingsDialog(QtWidgets.QDialog):
         self.bars = {}
         for i, (key, text, inv) in enumerate(self.AXES, 1):
             grid.addWidget(QtWidgets.QLabel(text), i, 0)
-            bar = QtWidgets.QProgressBar()
-            bar.setRange(-100, 100)
-            bar.setTextVisible(False)
-            bar.setFixedHeight(12)
-            bar.setMinimumWidth(160)
+            bar = CentreBar(self)
             self.bars[key] = bar
             grid.addWidget(bar, i, 1)
             c = QtWidgets.QCheckBox()
@@ -264,10 +299,14 @@ class SettingsDialog(QtWidgets.QDialog):
         bb = QtWidgets.QHBoxLayout()
         self.reconnect = QtWidgets.QPushButton("Look for the device again", self)
         self.reconnect.clicked.connect(lambda _=False: self.ctl.connect_device())
+        self.install = QtWidgets.QPushButton("Install 3D mouse support", self)
+        self.install.setToolTip("Installs the small hidapi package into this Python")
+        self.install.clicked.connect(lambda _=False: self._install())
         reset = QtWidgets.QPushButton("Defaults", self)
         reset.clicked.connect(lambda _=False: self._defaults())
         close = QtWidgets.QPushButton("Close", self)
         close.clicked.connect(lambda _=False: self.close())
+        bb.addWidget(self.install)
         bb.addWidget(self.reconnect)
         bb.addStretch(1)
         bb.addWidget(reset)
@@ -291,6 +330,23 @@ class SettingsDialog(QtWidgets.QDialog):
         else:
             self.state_label.setText(f"<b>No 3D mouse</b>: {self.ctl.reason}.")
             self.reconnect.setEnabled(SM.available())
+        connected = self.ctl.dev is not None
+        self.install.setVisible(not SM.available())
+        self.reconnect.setVisible(SM.available())
+        for bar in self.bars.values():
+            bar.setEnabled(connected)
+            if not connected:
+                bar.set(0)
+
+    def _install(self):
+        from .common import offer_install
+
+        if offer_install(self, ["hid"], "3D mouse", "3D mouse support"):
+            self.ctl.start()
+            self.load()
+            if self.ctl.dev is None:
+                self.state_label.setText("<b>Installed.</b> No 3D mouse found yet - plug it"
+                                         " in, or press <i>Look for the device again</i>.")
 
     def _changed(self, *a):
         if self._loading:
@@ -313,6 +369,6 @@ class SettingsDialog(QtWidgets.QDialog):
         m = SM.screen_motion(state.t, state.r, dict(self.ctl.cfg, pan=True, zoom=True,
                                                     rotate=True, dominant=False))
         for k, bar in self.bars.items():
-            bar.setValue(int(round(m[k] * 100)))
+            bar.set(m[k])
         if pressed:
             self.button_label.setText("Last button: " + ", ".join(pressed))
