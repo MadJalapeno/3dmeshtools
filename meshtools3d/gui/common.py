@@ -334,3 +334,45 @@ def run_and_exit(app, win):
     if os.environ.get("MESHTOOLS_NO_HARD_EXIT"):
         return code
     os._exit(int(code or 0))
+
+
+def offer_install(parent, modules, app_name, why):
+    """
+    If any of the modules is missing, ask to install it now (pip, into this Python) and do
+    it with a progress window. Returns True when they're all there.
+    """
+    import importlib
+
+    from .. import deps
+    from .worker import run_process
+
+    need = deps.missing(modules)
+    if not need:
+        return True
+    names = deps.pip_names(need)
+    notes = [f"{n} ({deps.SIZE_NOTE[m]})" if m in deps.SIZE_NOTE else n
+             for m, n in zip(need, names)]
+    r = QtWidgets.QMessageBox.question(
+        parent, app_name,
+        f"{why} needs Python packages that aren't installed yet:\n\n    "
+        + "\n    ".join(notes) + "\n\nInstall them now? (needs an internet connection)",
+        QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.Yes)
+    if r != QtWidgets.QMessageBox.Yes:
+        return False
+    cmd = [sys.executable, "-m", "pip", "install", "--disable-pip-version-check"] + names
+    err = ""
+    for extra in ([], ["--user"]):
+        res = run_process(parent, "Installing " + ", ".join(names) + "...",
+                          cmd[:4] + extra + cmd[4:], title="Installing")
+        if res is None:
+            return False                               # cancelled
+        importlib.invalidate_caches()
+        err = (res[1] or b"").decode("utf-8", "replace") if isinstance(res[1], bytes) \
+            else str(res[1] or "")
+        if not deps.missing(modules):
+            return True
+    QtWidgets.QMessageBox.warning(
+        parent, app_name, "The install didn't finish.\n\n" + err.strip()[-800:]
+        + f"\n\nYou can try it yourself:\n  \"{sys.executable}\" -m pip install "
+        + " ".join(names))
+    return False

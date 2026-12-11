@@ -26,24 +26,15 @@ def _pause(msg="\nPress Enter to close..."):
 
 
 def _check_deps(gui):
-    needed = ["numpy", "pyvista", "shapely", "OCP"] + (["pyvistaqt", "qtpy"] if gui else [])
-    missing = []
-    for mod in needed:
-        try:
-            __import__(mod)
-        except Exception:
-            missing.append(mod)
-    if missing:
-        print(f"Missing Python packages ({', '.join(missing)}) for this Python:\n  "
-              f"{sys.executable}\n\nInstall them with:\n  \"{sys.executable}\" -m pip install"
-              " numpy scipy pyvista pyvistaqt pyside6 shapely cadquery-ocp")
-        _pause()
-        sys.exit(1)
     try:
-        import meshtools3d  # noqa: F401
+        from meshtools3d import deps
     except ImportError:
         print("Can't find the 'meshtools3d' folder. Keep 3dmeshslice.py in the same folder as"
               " 'meshtools3d' (unzip the whole download).")
+        _pause()
+        sys.exit(1)
+    # anything missing: offer to install it now, then carry on
+    if not deps.ensure(deps.CORE + (deps.GUI if gui else []) + deps.SLICE, "3D Mesh Slice"):
         _pause()
         sys.exit(1)
 

@@ -25,24 +25,15 @@ def _pause(msg="\nPress Enter to close..."):
 
 
 def _check_deps(gui):
-    needed = ["numpy", "pyvista"] + (["pyvistaqt", "qtpy"] if gui else [])
-    missing = []
-    for mod in needed:
-        try:
-            __import__(mod)
-        except Exception:
-            missing.append(mod)
-    if missing:
-        print(f"Missing Python packages ({', '.join(missing)}) for this Python:\n  "
-              f"{sys.executable}\n\nInstall them with:\n  \"{sys.executable}\" -m pip install"
-              " numpy scipy pyvista pyvistaqt pyside6")
+    try:
+        from meshtools3d import deps
+    except ImportError:
+        print("Can't find the 'meshtools3d' folder. Keep 3dmeshcompare.py in the same folder as"
+              " 'meshtools3d' (unzip the whole download).")
         _pause()
         sys.exit(1)
-    try:
-        import meshtools3d  # noqa: F401
-    except ImportError:
-        print("Can't find the 'meshtools3d' folder. Keep 3dmeshtools.py in the same folder as"
-              " 'meshtools3d' (unzip the whole download).")
+    # anything missing: offer to install it now, then carry on
+    if not deps.ensure(deps.CORE + (deps.GUI if gui else []), "3D Mesh Compare"):
         _pause()
         sys.exit(1)
 

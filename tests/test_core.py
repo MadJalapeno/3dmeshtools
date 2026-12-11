@@ -569,3 +569,18 @@ def test_spacemouse_dominant_axis():
     m = SM.screen_motion(np.array([300.0, 100, 50]), np.array([20.0, 0, 0]),
                          dict(SM.DEFAULTS, dominant=True))
     assert m["pan_x"] > 0 and sum(abs(v) > 0 for v in m.values()) == 1
+
+
+def test_dependency_check_offers_install(monkeypatch, capsys):
+    from meshtools3d import deps
+    assert deps.missing(["numpy", "no_such_module_xyz"]) == ["no_such_module_xyz"]
+    assert deps.pip_names(["OCP", "hid", "shapely"]) == ["cadquery-ocp", "hidapi", "shapely"]
+    # declining prints the command to run
+    assert not deps.ensure(["no_such_module_xyz"], "Test", ask=lambda q: "n")
+    assert "pip install no_such_module_xyz" in capsys.readouterr().out
+    # accepting installs (stubbed here) and carries on
+    calls = []
+    monkeypatch.setattr(deps, "install", lambda mods, quiet=False: calls.append(mods) or True)
+    assert deps.ensure(["no_such_module_xyz"], "Test", ask=lambda q: "")   # Enter = yes
+    assert calls == [["no_such_module_xyz"]]
+    assert deps.ensure(["numpy"], "Test", ask=lambda q: 1 / 0)             # nothing to ask

@@ -1,4 +1,4 @@
-# 3D Mesh Tools 2.5.0
+# 3D Mesh Tools 2.5.1
 
 Check, repair, level, flatten, square up, measure, scale, re-origin and shrink STL meshes
 from 3D scans, compare them with a CAD export or another mesh, and slice them into STEP
@@ -12,6 +12,9 @@ Three programs share the `meshtools3d` package:
   X mm, flat planes every X degrees around an axis, or cylindrical rings around an axis
 
 ## Install
+
+Just run one of the programs: if any packages are missing it lists them and offers to
+install them for you. Or install them yourself:
 
 ```
 python -m pip install numpy scipy pyvista pyvistaqt pyside6

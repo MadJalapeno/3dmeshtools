@@ -13,9 +13,9 @@ from qtpy import QtCore, QtGui, QtWidgets
 
 from .. import APP_URL, __version__
 from .. import slicing as SL
-from .. import step_sections as T
 from ..files import MESH_FILTER, read_mesh
-from .common import ButtonRow, RecentFiles, dropped_meshes, install_error_handler, run_and_exit
+from .common import (ButtonRow, RecentFiles, dropped_meshes, install_error_handler,
+                     offer_install, run_and_exit)
 from .spacemouse import SpaceMouseControl
 from .window import STRIP_STYLE
 from .worker import run_task
@@ -669,10 +669,7 @@ class SliceWindow(QtWidgets.QMainWindow):
         """The surfaces for the current settings (built once, then reused)."""
         if self.built is not None and self.built_key == self._key():
             return self.built
-        if not T.available():
-            QtWidgets.QMessageBox.warning(
-                self, APP_NAME, "Making STEP surfaces needs the OpenCASCADE package.\n\n"
-                f"Install it with:\n  \"{sys.executable}\" -m pip install cadquery-ocp")
+        if not offer_install(self, ["shapely", "OCP"], APP_NAME, "Making STEP surfaces"):
             return None
         cuts = list(self.cuts)
         if not cuts:
