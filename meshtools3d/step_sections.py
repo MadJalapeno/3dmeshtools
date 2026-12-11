@@ -505,26 +505,115 @@ def _quiet():
         pass
 
 
-def write_step(path, named_shapes):
-    """Write [(name, shape)] to one STEP file (mm), each shape named as a separate body."""
+def _body(shape, tol=1e-2):
+    """
+    One section as a surface body: its faces sewn together where they meet (e.g. the two
+    half-turns of a ring become one band), plus any free curves.
+    """
+    from OCP.BRep import BRep_Builder
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Sewing
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS_Compound
+
+    faces = []
+    ex = TopExp_Explorer(shape, TopAbs_FACE)
+    while ex.More():
+        faces.append(ex.Current())
+        ex.Next()
+    loose = []                                  # curves that aren't edges of any face
+    ex = TopExp_Explorer(shape, TopAbs_EDGE, TopAbs_FACE)
+    while ex.More():
+        loose.append(ex.Current())
+        ex.Next()
+    sewn = None
+    if len(faces) > 1:
+        sew = BRepBuilderAPI_Sewing(tol)
+        for f in faces:
+            sew.Add(f)
+        sew.Perform()
+        sewn = sew.SewedShape()
+    elif faces:
+        sewn = faces[0]
+    if sewn is not None and not loose:
+        return sewn            # a shell (or face) maps straight to one named STEP body
+    bld = BRep_Builder()
+    out = TopoDS_Compound()
+    bld.MakeCompound(out)
+    if sewn is not None:
+        bld.Add(out, sewn)
+    for e in loose:
+        bld.Add(out, e)
+    return out
+
+
+def write_step(path, named_shapes, part_name=None):
+    """
+    Write [(name, shape)] to one STEP file (mm) as a single part - so CAD opens it as a
+    part, not an assembly - with each shape as a separate body named `name`.
+    """
     _quiet()
+    from pathlib import Path
+
+    from OCP.BRep import BRep_Builder
     from OCP.Interface import Interface_Static
     from OCP.STEPCAFControl import STEPCAFControl_Writer
     from OCP.STEPControl import STEPControl_AsIs
     from OCP.TCollection import TCollection_ExtendedString
     from OCP.TDataStd import TDataStd_Name
     from OCP.TDocStd import TDocStd_Document
+    from OCP.TopoDS import TopoDS_Compound
     from OCP.XCAFApp import XCAFApp_Application
     from OCP.XCAFDoc import XCAFDoc_DocumentTool
 
+    try:                       # register the STEP settings before changing them
+        from OCP.STEPCAFControl import STEPCAFControl_Controller
+        STEPCAFControl_Controller.Init_s()
+    except Exception:
+        pass
     Interface_Static.SetCVal_s("write.step.unit", "MM")
     Interface_Static.SetCVal_s("write.step.schema", "AP214IS")
+    Interface_Static.SetIVal_s("write.stepcaf.subshapes.name", 1)   # name every body
+    bodies = [(name, _body(shape)) for name, shape in named_shapes]
+    top = TopoDS_Compound()
+    bld = BRep_Builder()
+    bld.MakeCompound(top)
+    for _, body in bodies:
+        bld.Add(top, body)
     doc = TDocStd_Document(TCollection_ExtendedString("MDTV-XCAF"))
     XCAFApp_Application.GetApplication_s().InitDocument(doc)
     tool = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
-    for name, shape in named_shapes:
-        label = tool.AddShape(shape, False)
-        TDataStd_Name.Set_s(label, TCollection_ExtendedString(name))
+    label = tool.AddShape(top, False)            # one part, not an assembly
+    TDataStd_Name.Set_s(label, TCollection_ExtendedString(part_name or Path(path).stem))
+    from OCP.TopAbs import TopAbs_COMPOUND
+    from OCP.TopoDS import TopoDS_Iterator
+
+    def name_it(shape, name):
+        sub = tool.AddSubShape(label, shape)
+        if not sub.IsNull():
+            TDataStd_Name.Set_s(sub, TCollection_ExtendedString(name))
+
+    for name, body in bodies:
+        if body.ShapeType() != TopAbs_COMPOUND:
+            name_it(body, name)
+            continue
+        # pieces that don't touch (e.g. a ring that leaves the part twice): name each one
+        parts = []
+        it = TopoDS_Iterator(body)
+        while it.More():
+            parts.append(it.Value())
+            it.Next()
+        flat = []
+        for prt in parts:          # a sewing result can itself be a group of shells
+            if prt.ShapeType() == TopAbs_COMPOUND:
+                it = TopoDS_Iterator(prt)
+                while it.More():
+                    flat.append(it.Value())
+                    it.Next()
+            else:
+                flat.append(prt)
+        for k, prt in enumerate(flat, 1):
+            name_it(prt, name if len(flat) == 1 else f"{name} ({k})")
     w = STEPCAFControl_Writer()
     w.SetNameMode(True)
     if not w.Transfer(doc, STEPControl_AsIs):

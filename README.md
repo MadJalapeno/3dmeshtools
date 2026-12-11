@@ -1,4 +1,4 @@
-# 3D Mesh Tools 2.5.1
+# 3D Mesh Tools 2.5.2
 
 Check, repair, level, flatten, square up, measure, scale, re-origin and shrink STL meshes
 from 3D scans, compare them with a CAD export or another mesh, and slice them into STEP

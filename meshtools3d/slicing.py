@@ -374,7 +374,7 @@ def cylinder_regions(loops, r, spacing):
     C = 2 * math.pi * r
     closed = [lp for lp in loops if lp["closed"]]
     if not closed:
-        return []
+        return [], []
     hs = np.concatenate([lp["sh"][:, 1] for lp in closed])
     top = hs.max() + 10 * spacing + 1.0
     bottom = hs.min() - 10 * spacing - 1.0
@@ -400,7 +400,7 @@ def cylinder_regions(loops, r, spacing):
     for sh in shapes:          # even-odd: symmetric difference of everything
         inside = sh if inside is None else inside.symmetric_difference(sh)
     if inside is None or inside.is_empty:
-        return []
+        return [], []
     # clean off hairline slivers and slits left where edges coincide
     eps = 1e-6 * spacing
     inside = inside.buffer(eps, join_style=2).buffer(-2 * eps, join_style=2) \
@@ -417,6 +417,7 @@ def cylinder_regions(loops, r, spacing):
         if best_cost is None or cost < best_cost:
             best, best_cost = s0, cost
     widths = [C / 2, C / 2] if any_wrap else [C]
+    edges = [best + sum(widths[:i]) for i in range(len(widths) + 1)]
     out, x = [], best
     for w in widths:
         win = box(x, bottom, x + w, top)
@@ -426,7 +427,7 @@ def cylinder_regions(loops, r, spacing):
         for g in geoms:
             if g.geom_type == "Polygon" and g.area > (spacing ** 2):
                 out.append(orient(g, 1.0))
-    return out if out else []
+    return out, edges
 
 
 def _shift(poly, dx):
@@ -472,14 +473,39 @@ def cylinder_shape(mesh, cut, edge="spline", spacing=None, smoothing=2):
         sh = np.asarray(sh, float)
         return np.c_[sh[:, 0] / r, sh[:, 1]]
 
-    def wire(coords):
+    def pieces(coords, mode, sm):
+        """Edge pieces for a region outline. Points where it meets a cut line between
+        half-turns are kept exactly (the neighbouring face shares them), and the runs
+        between them are fitted on their own."""
         p = np.asarray(coords, float)[:-1]                 # shapely repeats the first point
-        p = T.resample(p, spacing, closed=True)
+        on_seam = np.zeros(len(p), bool)
+        for x in seams:
+            on_seam |= np.abs(p[:, 0] - x) < 1e-7 * (1 + abs(x))
+        if not on_seam.any():
+            return T.outline_pieces(T.resample(p, spacing, closed=True), True, mode,
+                                    spacing, sm)
+        k = int(np.argmax(on_seam))
+        p = np.roll(p, -k, axis=0)
+        on_seam = np.roll(on_seam, -k)
+        idx = list(np.nonzero(on_seam)[0]) + [len(p)]
+        q = np.vstack([p, p[:1]])
+        out = []
+        for i0, i1 in zip(idx[:-1], idx[1:]):
+            run = q[i0:i1 + 1]
+            if len(run) == 2 or (abs(run[0, 0] - run[-1, 0]) < 1e-7 * (1 + abs(run[0, 0]))
+                                 and np.allclose(run[:, 0], run[0, 0])):
+                out.append(("line", run[0], run[-1]))      # along the cut line: exact
+                continue
+            r2 = T.resample(run, spacing, closed=False)
+            r2[0], r2[-1] = run[0], run[-1]               # keep the shared ends exactly
+            out += T.outline_pieces(r2, False, mode, spacing, sm)
+        return out
+
+    def wire(coords):
         for mode, sm in ((edge, smoothing), ("polyline", 0)):
             try:
                 mw = BRepBuilderAPI_MakeWire()
-                for e in T.edges_on_surface(surf, T.outline_pieces(p, True, mode, spacing, sm),
-                                            to_uv):
+                for e in T.edges_on_surface(surf, pieces(coords, mode, sm), to_uv):
                     mw.Add(e)
                 if mw.IsDone():
                     return mw.Wire()
@@ -491,7 +517,8 @@ def cylinder_shape(mesh, cut, edge="spline", spacing=None, smoothing=2):
     bld = BRep_Builder()
     bld.MakeCompound(comp)
     empty = True
-    for poly in cylinder_regions(loops, r, spacing):
+    regions, seams = cylinder_regions(loops, r, spacing)
+    for poly in regions:
         try:
             mf = BRepBuilderAPI_MakeFace(surf, wire(poly.exterior.coords), True)
             for hole in poly.interiors:

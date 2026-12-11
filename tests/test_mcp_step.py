@@ -65,7 +65,9 @@ def test_step_faces_with_holes_and_exact_areas(tmp_path):
     faces, area = T.read_step_faces(out)
     assert faces == 3 and area == pytest.approx(z["area"] + x["area"], rel=1e-6)
     text = out.read_text(errors="ignore")
-    assert "PRODUCT('Section Z = 5.000'" in text and ".MILLI." in text
+    # one part (not an assembly), each section a named surface body
+    assert text.count("= PRODUCT(") == 1 and "NEXT_ASSEMBLY_USAGE" not in text
+    assert "'Section Z = 5.000'" in text and "'Section X = 0.000" in text and ".MILLI." in text
     box = T.export_sections(_box(), [S.axis_plane("Z", 5)], tmp_path / "box.step",
                             edge="spline")[0]
     assert box["area"] == pytest.approx(800, abs=1e-6)          # sharp corners kept

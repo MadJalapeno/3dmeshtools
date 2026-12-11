@@ -100,7 +100,11 @@ def test_write_and_read_back(tmp_path):
     assert faces == sum(i["faces"] for _, _, i in built)
     assert area == pytest.approx(sum(i["area"] for _, _, i in built), rel=1e-6)
     text = out.read_text(errors="ignore")
-    assert "CYLINDRICAL_SURFACE" in text and "PRODUCT('Ring r = 10.000 about Z'" in text
+    assert "CYLINDRICAL_SURFACE" in text
+    # one part, not an assembly; each ring is one named body (its two half-turns joined)
+    assert text.count("= PRODUCT(") == 1 and "NEXT_ASSEMBLY_USAGE" not in text
+    assert "SHELL_BASED_SURFACE_MODEL('Ring r = 10.000 about Z'" in text
+    assert "'Slice Z = 2.000'" in text
     m = SL.shape_mesh(built[0][1])
     assert m is not None and m.n_cells > 0
 
