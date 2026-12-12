@@ -107,10 +107,12 @@ def test_mcp_tools_directly(tmp_path):
                                      sections=[{"axis": "Z", "position": 5}],
                                      axis="X", start=5, end=35, count=4)
         assert "Wrote" in res and res.count("1 face(s)") == 5
-    assert "Wrote" in M.deviation_report("part", str(tmp_path / "r.html"),
-                                         sections=[{"axis": "Y", "position": 10}])
-    caption, img = M.view_mesh("part", view="top", width=300, height=200)
-    assert img.data[:4] == b"\x89PNG"
+    from conftest import CAN_RENDER
+    if CAN_RENDER:            # these draw 3D views with VTK
+        assert "Wrote" in M.deviation_report("part", str(tmp_path / "r.html"),
+                                             sections=[{"axis": "Y", "position": 10}])
+        caption, img = M.view_mesh("part", view="top", width=300, height=200)
+        assert img.data[:4] == b"\x89PNG"
     with pytest.raises(Exception, match="no mesh called"):
         M.check_mesh("nope")
     M.close_mesh("part")

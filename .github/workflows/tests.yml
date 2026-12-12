@@ -33,14 +33,25 @@ jobs:
           cache: pip
       - name: System libraries VTK needs (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libgl1 libglu1-mesa libxrender1
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1 libglu1-mesa libxrender1 libegl1
       - name: Install
         run: python -m pip install numpy scipy pyvista pytest matplotlib mcp shapely
       - name: Install OpenCASCADE for STEP export (Python 3.11+)
         if: matrix.python != '3.10'
         run: python -m pip install cadquery-ocp
       - name: Core tests (no window)
-        run: python -m pytest tests -v -m "not gui"
+        shell: bash
+        env:
+          # GitHub's Windows runners have no OpenGL for off-screen pictures: skip drawing
+          MESHTOOLS_NO_RENDER: ${{ runner.os == 'Windows' && '1' || '0' }}
+        # Linux runners have no display, and the report/section pictures need one to
+        # render: give them a virtual one
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a -s "-screen 0 1600x1000x24" python -m pytest tests -v -m "not gui"
+          else
+            python -m pytest tests -v -m "not gui"
+          fi
 
   gui-smoke:
     name: windows open (Linux, virtual display)

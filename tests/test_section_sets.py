@@ -131,10 +131,16 @@ def test_mcp_section_set_tools(tmp_path):
     from meshtools3d import mcp_server as M
     from meshtools3d.files import save_stl
     save_stl(_disc(), tmp_path / "disc.stl")
+    from conftest import CAN_RENDER
     M.open_mesh(str(tmp_path / "disc.stl"), name="disc")
-    text, img = M.section_set_preview("disc", mode="rings", axis="Z", spacing=5)
-    assert "3 ring(s)" in text and img.data[:4] == b"\x89PNG"
-    text, _ = M.section_set_preview("disc", mode="radial", axis="X", centre="middle", angle_step=90)
+    if CAN_RENDER:            # the preview picture is drawn with VTK
+        text, img = M.section_set_preview("disc", mode="rings", axis="Z", spacing=5)
+        assert "3 ring(s)" in text and img.data[:4] == b"\x89PNG"
+    else:
+        text = M.section_set_preview("disc", mode="rings", axis="Z", spacing=5, picture=False)
+        assert "3 ring(s)" in text
+    text = M.section_set_preview("disc", mode="radial", axis="X", centre="middle",
+                                 angle_step=90, picture=False)
     assert "2 radial plane(s)" in text
     res = M.export_section_set_step("disc", str(tmp_path / "rings"), mode="rings", spacing=5)
     assert (tmp_path / "rings.step").exists() and res.count("2 face(s)") == 3

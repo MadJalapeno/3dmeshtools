@@ -481,6 +481,7 @@ def test_deviation_between_vertices():
     assert np.allclose(p, [0.25, 0.25, 0]) and d == pytest.approx(0.75)
 
 
+@pytest.mark.render
 def test_report_with_sections(tmp_path):
     from meshtools3d import report, section as S
     ref, part, dev = _boxes()
