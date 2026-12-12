@@ -1,7 +1,7 @@
 """
-Command line for 3D Mesh Slice. With no output option it opens the window.
+Command line for 3D Mesh Sections. With no output option it opens the window.
 
-    3dmeshslice.py scan.stl --mode rings --axis Z --spacing 5 --step rings.step
+    3dmeshsections.py scan.stl --mode rings --axis Z --spacing 5 --step rings.step
 """
 
 import argparse
@@ -9,7 +9,7 @@ from pathlib import Path
 
 from . import __version__
 
-APP_NAME = "3D Mesh Slice"
+APP_NAME = "3D Mesh Sections"
 
 
 def parse_centre(text):
@@ -49,13 +49,13 @@ def parse_axis(text):
 
 def build_parser():
     ap = argparse.ArgumentParser(
-        prog="3dmeshslice",
-        description=f"{APP_NAME} {__version__} - slice a scan into STEP surfaces: flat"
-                    " slices, radial planes around an axis, or cylindrical rings."
+        prog="3dmeshsections",
+        description=f"{APP_NAME} {__version__} - cut a scan into sections as STEP surfaces: flat"
+                    " sections, radial planes around an axis, or cylindrical rings."
                     " Run with no output option to open the window.")
     ap.add_argument("mesh", nargs="?", help="STL, PLY or OBJ")
     ap.add_argument("--mode", choices=["parallel", "radial", "rings"], default="parallel",
-                    help="parallel: flat slices square to the axis; radial: planes through"
+                    help="parallel: flat sections square to the axis; radial: planes through"
                          " the axis every --angle degrees; rings: cylinders around the axis")
     ap.add_argument("--axis", type=parse_axis, default="Z",
                     help="X, Y, Z or a direction x,y,z (default Z)")
@@ -63,12 +63,12 @@ def build_parser():
                     help="point the axis passes through: origin (default), middle (of the"
                          " part's extents) or x,y,z")
     ap.add_argument("--spacing", type=float, default=5.0,
-                    help="mm between slices / between rings (default 5)")
+                    help="mm between sections / between rings (default 5)")
     ap.add_argument("--angle", type=float, default=30.0,
                     help="degrees between radial planes (default 30)")
-    ap.add_argument("--start", type=float, help="first slice position / ring radius /"
+    ap.add_argument("--start", type=float, help="first section position / ring radius /"
                     " radial angle (default: from the part)")
-    ap.add_argument("--end", type=float, help="last slice position / ring radius")
+    ap.add_argument("--end", type=float, help="last section position / ring radius")
     ap.add_argument("--edges", choices=["spline", "polyline"], default="spline",
                     help="spline: smooth curves split at corners (default); polyline:"
                          " straight segments between outline points")
@@ -82,7 +82,7 @@ def build_parser():
 
 
 def cuts_from_args(mesh, args):
-    from . import slicing as SL
+    from . import section_sets as SL
 
     centre = resolve_centre(mesh, args.centre)
     if args.mode == "radial":
@@ -92,7 +92,7 @@ def cuts_from_args(mesh, args):
 
 
 def run(args):
-    from . import slicing as SL
+    from . import section_sets as SL
     from .files import read_mesh
 
     mesh = read_mesh(args.mesh)
@@ -133,6 +133,6 @@ def main(argv=None):
         if not args.mesh:
             ap.error("give a mesh file")
         return run(args)
-    from .gui.slice_window import run_slice_gui
+    from .gui.sections_window import run_sections_gui
 
-    return run_slice_gui(args.mesh)
+    return run_sections_gui(args.mesh)

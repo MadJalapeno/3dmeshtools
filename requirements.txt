@@ -10,6 +10,6 @@ pyside6
 # hidapi
 # Optional: MCP server, so Claude can process meshes (3dmeshtools.py --mcp)
 # mcp
-# Needed for 3D Mesh Slice and STEP section export (OpenCASCADE, about 50-70 MB)
+# Needed for 3D Mesh Sections and STEP section export (OpenCASCADE, about 50-70 MB)
 # shapely
 # cadquery-ocp

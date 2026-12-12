@@ -1,9 +1,9 @@
 """
-Slicing a scan into STEP surfaces, for 3D Mesh Slice and the MCP server.
+Cutting a scan into sections as STEP surfaces, for 3D Mesh Sections and the MCP server.
 
 Three kinds of cut set, all relative to an axis (X, Y, Z or any direction) through a
 centre point:
-  parallel   flat slices square to the axis, every `spacing` mm
+  parallel   flat sections square to the axis, every `spacing` mm
   radial     full flat planes containing the axis, every `step` degrees
   rings      cylinders around the axis, every `spacing` mm of radius
 
@@ -68,7 +68,7 @@ def extent(mesh, axis, centre=(0, 0, 0)):
 
 def _range(lo, hi, step, start=None, end=None):
     """Values every `step` from start to end; default: the multiples of step inside lo..hi
-    (so slices land on round numbers)."""
+    (so sections land on round numbers)."""
     if step <= 0:
         raise ValueError("the spacing must be more than 0")
     if start is None:
@@ -88,7 +88,7 @@ def _range(lo, hi, step, start=None, end=None):
 # ---------------------------------------------------------------------------------------
 
 def parallel_cuts(mesh, axis="Z", spacing=5.0, start=None, end=None, centre=(0, 0, 0)):
-    """Flat slices square to the axis, every `spacing`. Positions are measured along the
+    """Flat sections square to the axis, every `spacing`. Positions are measured along the
     axis from the centre point (for X/Y/Z with the default centre: the coordinate)."""
     lo, hi, _ = extent(mesh, axis, centre)
     a, e1, e2 = frame(axis)
@@ -101,7 +101,7 @@ def parallel_cuts(mesh, axis="Z", spacing=5.0, start=None, end=None, centre=(0, 
         else:
             plane = {"origin": c + t * a, "normal": a, "u": e1, "v": e2, "axis": None,
                      "base": c.copy(), "offset": float(t)}
-        plane["label"] = f"Slice {name} = {t:.3f}"
+        plane["label"] = f"Section {name} = {t:.3f}"
         plane["kind"] = "plane"
         cuts.append(plane)
     return cuts
@@ -604,7 +604,7 @@ def describe_cuts(cuts):
                 f" {cuts[-1]['radius']:.3f}")
     if "angle" in cuts[0]:
         return f"{len(cuts)} radial plane(s), {cuts[0]['angle']:g} to {cuts[-1]['angle']:g} deg"
-    return f"{len(cuts)} slice(s), {cuts[0]['offset']:.3f} to {cuts[-1]['offset']:.3f}"
+    return f"{len(cuts)} section(s), {cuts[0]['offset']:.3f} to {cuts[-1]['offset']:.3f}"
 
 
 def shape_mesh(shape, deflection=None):

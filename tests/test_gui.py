@@ -162,15 +162,15 @@ def test_3d_mouse_moves_the_view(app, parts, which, monkeypatch):
     w.close()
 
 
-def test_slice_window_previews_and_exports(app, tmp_path, monkeypatch):
+def test_sections_window_previews_and_exports(app, tmp_path, monkeypatch):
     import importlib.util
 
     from meshtools3d import files, step_sections as T
-    from meshtools3d.gui.slice_window import SliceWindow
+    from meshtools3d.gui.sections_window import SectionsWindow
     disc = pv.Cylinder(center=(0, 0, 0), direction=(0, 0, 1), radius=20, height=6,
                        resolution=120, capping=True).triangulate().clean()
     files.save_stl(disc, tmp_path / "disc.stl")
-    w = SliceWindow()
+    w = SectionsWindow()
     w.show()
     app.processEvents()
     w.open_path(str(tmp_path / "disc.stl"))
@@ -202,12 +202,12 @@ def test_slice_window_previews_and_exports(app, tmp_path, monkeypatch):
         w.spacing.setValue(5)          # settings change: the preview is out of date
         w.update_cuts()
         assert w.built is None
-    # colours: picking a slice colour switches to one colour; the scan colour is used
-    w._set_color("slice_color", "#ff7043")
-    assert w.slice_mode.currentIndex() == 1 and w.cut_color(5) == "#ff7043"
+    # colours: picking a section colour switches to one colour; the scan colour is used
+    w._set_color("section_color", "#ff7043")
+    assert w.section_mode.currentIndex() == 1 and w.cut_color(5) == "#ff7043"
     w._set_color("scan_color", "#123456")
     assert w.settings.value("scan_color") == "#123456"
-    w.slice_mode.setCurrentIndex(0)
+    w.section_mode.setCurrentIndex(0)
     assert w.cut_color(0) != w.cut_color(1)
     # 3D mouse window: without hidapi it offers to install it, bars greyed out
     from meshtools3d import spacemouse as SM

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-3D Mesh Slice - slice a scan into STEP surfaces: flat slices, radial planes
+3D Mesh Sections - cut a scan into sections as STEP surfaces: flat sections, radial planes
 around an axis, or cylindrical rings, with a preview.
 
 Run this file:
-    python 3dmeshslice.py                  opens the window
-    python 3dmeshslice.py scan.stl         opens the window with a file
-    python 3dmeshslice.py --help           command-line options (batch)
-    python 3dmeshslice.py --mcp            MCP server for Claude (same as 3dmeshtools.py --mcp)
+    python 3dmeshsections.py                  opens the window
+    python 3dmeshsections.py scan.stl         opens the window with a file
+    python 3dmeshsections.py --help           command-line options (batch)
+    python 3dmeshsections.py --mcp            MCP server for Claude (same as 3dmeshtools.py --mcp)
 
 Keep it next to the "meshtools3d" folder - that's where the program lives.
 Requires: python -m pip install numpy scipy pyvista pyvistaqt pyside6 shapely cadquery-ocp
@@ -29,12 +29,12 @@ def _check_deps(gui):
     try:
         from meshtools3d import deps
     except ImportError:
-        print("Can't find the 'meshtools3d' folder. Keep 3dmeshslice.py in the same folder as"
+        print("Can't find the 'meshtools3d' folder. Keep 3dmeshsections.py in the same folder as"
               " 'meshtools3d' (unzip the whole download).")
         _pause()
         sys.exit(1)
     # anything missing: offer to install it now, then carry on
-    if not deps.ensure(deps.CORE + (deps.GUI if gui else []) + deps.SLICE, "3D Mesh Slice"):
+    if not deps.ensure(deps.CORE + (deps.GUI if gui else []) + deps.SECTIONS, "3D Mesh Sections"):
         _pause()
         sys.exit(1)
 
@@ -56,7 +56,7 @@ if __name__ == "__main__":
     gui = not any(a.split("=")[0] in batch_flags for a in sys.argv[1:])
     try:
         _check_deps(gui)
-        from meshtools3d.slice_cli import main
+        from meshtools3d.sections_cli import main
 
         sys.exit(main())
     except SystemExit as e:

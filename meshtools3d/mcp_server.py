@@ -41,11 +41,11 @@ Sections: pick a plane with axis + position (e.g. axis='Z', position=6), or with
 points on the mesh (points=[[x,y,z],[x,y,z],[x,y,z]]) plus an optional offset.
 Use section_series to find good places to cut, section to look at one (it returns a
 picture), and export_sections_step to write flat STEP faces for CAD.
-Slicing (3D Mesh Slice): slice_preview shows a set of cuts on the scan before anything is
-made - parallel slices every N mm, radial planes every N degrees around an axis, or rings
-(cylinders) every N mm of radius around an axis - and export_slices_step writes them as
-STEP surfaces (flat faces for slices and planes, cylindrical faces for rings). Always show
-the user slice_preview's picture and get their OK before exporting a large set."""
+Section sets (3D Mesh Sections): section_set_preview shows a set of cuts on the scan before anything is
+made - parallel sections every N mm, radial planes every N degrees around an axis, or rings
+(cylinders) every N mm of radius around an axis - and export_section_set_step writes them as
+STEP surfaces (flat faces for parallel sections and radial planes, cylindrical faces for rings). Always show
+the user section_set_preview's picture and get their OK before exporting a large set."""
 
 mcp = _Server("3D Mesh Tools", instructions=INSTRUCTIONS)
 
@@ -604,12 +604,12 @@ def export_sections_step(name: str, path: str, sections: list[dict] | None = Non
 
 
 # ---------------------------------------------------------------------------------------
-# slicing (3D Mesh Slice)
+# section sets (3D Mesh Sections)
 # ---------------------------------------------------------------------------------------
 
-def _slice_cuts(name, mode, axis, centre, spacing, angle_step, start, end):
-    from . import slicing as SL
-    from .slice_cli import resolve_centre
+def _section_set_cuts(name, mode, axis, centre, spacing, angle_step, start, end):
+    from . import section_sets as SL
+    from .sections_cli import resolve_centre
 
     mesh, _, _, _ = _view_mesh(name)
     if isinstance(centre, str) and centre not in ("origin", "middle"):
@@ -625,10 +625,10 @@ def _slice_cuts(name, mode, axis, centre, spacing, angle_step, start, end):
     return mesh, cuts, c
 
 
-def _slice_picture(mesh, cuts, outlines, centre, axis, view, size=(1000, 700)):
+def _section_set_picture(mesh, cuts, outlines, centre, axis, view, size=(1000, 700)):
     import pyvista as pv
 
-    from . import slicing as SL
+    from . import section_sets as SL
     from .report import _png
 
     p = pv.Plotter(off_screen=True, window_size=size)
@@ -669,24 +669,24 @@ def _slice_picture(mesh, cuts, outlines, centre, axis, view, size=(1000, 700)):
 
 
 @tool
-def slice_preview(name: str, mode: str = "parallel", axis: str | list[float] = "Z",
+def section_set_preview(name: str, mode: str = "parallel", axis: str | list[float] = "Z",
                   centre: str | list[float] = "origin", spacing: float = 5.0,
                   angle_step: float = 30.0, start: float | None = None,
                   end: float | None = None, view: str = "iso", picture: bool = True):
     """
     Plan a set of cuts and show them on the scan (nothing is made yet).
-    mode: 'parallel' (flat slices square to the axis every `spacing` mm), 'radial' (flat
+    mode: 'parallel' (flat sections square to the axis every `spacing` mm), 'radial' (flat
     planes containing the axis every `angle_step` degrees; each cuts both sides, so 0-180
     covers all round) or 'rings' (cylinders around the axis every `spacing` mm of radius).
     axis: 'X', 'Y', 'Z' or a direction [x, y, z]. centre: the point the axis goes through:
     'origin', 'middle' (of the part's extents) or [x, y, z].
-    start/end: first/last slice position or ring radius (default: cover the part; slices
+    start/end: first/last section position or ring radius (default: cover the part; sections
     land on multiples of the spacing); for radial, start is the first angle.
     view: iso, top, front or right. Returns a summary and a picture of the cuts.
     """
-    from . import slicing as SL
+    from . import section_sets as SL
 
-    mesh, cuts, c = _slice_cuts(name, mode, axis, centre, spacing, angle_step, start, end)
+    mesh, cuts, c = _section_set_cuts(name, mode, axis, centre, spacing, angle_step, start, end)
     outlines = [SL.outline_curves(mesh, cut) for cut in cuts] if len(cuts) <= 80 else []
     lines = [f"{SL.describe_cuts(cuts)} through '{name}' (axis {SL.axis_name(axis)} through"
              f" {tuple(round(v, 3) for v in c)}):"]
@@ -699,31 +699,31 @@ def slice_preview(name: str, mode: str = "parallel", axis: str | list[float] = "
     text = "\n".join(lines)
     if not picture:
         return text
-    data = _slice_picture(mesh, cuts, outlines, c, axis, view)
+    data = _section_set_picture(mesh, cuts, outlines, c, axis, view)
     return [text, Image(data=data, format="png")]
 
 
 @tool
-def export_slices_step(name: str, path: str, mode: str = "parallel",
+def export_section_set_step(name: str, path: str, mode: str = "parallel",
                        axis: str | list[float] = "Z", centre: str | list[float] = "origin",
                        spacing: float = 5.0, angle_step: float = 30.0,
                        start: float | None = None, end: float | None = None,
                        edges: str = "spline", point_spacing: float = 0.0,
                        smoothing: int = 2) -> str:
     """
-    Make the cuts planned with slice_preview (same settings) and write them to one STEP
-    file: flat faces for parallel slices and radial planes, cylindrical faces for rings,
+    Make the cuts planned with section_set_preview (same settings) and write them to one STEP
+    file: flat faces for parallel sections and radial planes, cylindrical faces for rings,
     holes included, one named surface body per cut (e.g. 'Ring r = 10.000 about Z'), mm.
     Outlines that don't close (a cut across a hole in the scan) are written as curves.
     edges: 'spline' (lines and splines split at sharp corners) or 'polyline' (exact
     straight segments). point_spacing 0 = automatic; smoothing: noise passes 0-5.
     """
-    from . import slicing as SL
+    from . import section_sets as SL
     from . import step_sections as T
 
     if not T.available():
         raise ValueError("STEP export needs the OpenCASCADE package: pip install cadquery-ocp")
-    mesh, cuts, _ = _slice_cuts(name, mode, axis, centre, spacing, angle_step, start, end)
+    mesh, cuts, _ = _section_set_cuts(name, mode, axis, centre, spacing, angle_step, start, end)
     built = SL.build(mesh, cuts, edges, point_spacing or None, int(smoothing))
     p = _path(path)
     if p.suffix.lower() not in (".step", ".stp"):

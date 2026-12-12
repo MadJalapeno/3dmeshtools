@@ -1,4 +1,4 @@
-"""3D Mesh Slice: cut sets, cylinder cuts, STEP surfaces, command line."""
+"""3D Mesh Sections: cut sets, cylinder cuts, STEP surfaces, command line."""
 
 import importlib.util
 import math
@@ -10,12 +10,12 @@ import numpy as np
 import pytest
 import pyvista as pv
 
-from meshtools3d import slicing as SL
+from meshtools3d import section_sets as SL
 from meshtools3d import step_sections as T
 
 needs_ocp = pytest.mark.skipif(not (T.available() and importlib.util.find_spec("shapely")),
                                reason="pip install cadquery-ocp shapely")
-LAUNCHER = Path(__file__).resolve().parents[1] / "3dmeshslice.py"
+LAUNCHER = Path(__file__).resolve().parents[1] / "3dmeshsections.py"
 
 
 def _disc():
@@ -37,7 +37,7 @@ def test_cut_sets():
     par = SL.parallel_cuts(box, "Z", 5)
     # round numbers strictly inside the part (Z = 0 would only graze the bottom face)
     assert [c["offset"] for c in par] == [5, 10]
-    assert par[0]["label"] == "Slice Z = 5.000"
+    assert par[0]["label"] == "Section Z = 5.000"
     assert len(SL.parallel_cuts(box, "Z", 5, start=1, end=11)) == 3
     rad = SL.radial_cuts("Z", 30)
     assert len(rad) == 6 and rad[-1]["angle"] == 150
@@ -104,7 +104,7 @@ def test_write_and_read_back(tmp_path):
     # one part, not an assembly; each ring is one named body (its two half-turns joined)
     assert text.count("= PRODUCT(") == 1 and "NEXT_ASSEMBLY_USAGE" not in text
     assert "SHELL_BASED_SURFACE_MODEL('Ring r = 10.000 about Z'" in text
-    assert "'Slice Z = 2.000'" in text
+    assert "'Section Z = 2.000'" in text
     m = SL.shape_mesh(built[0][1])
     assert m is not None and m.n_cells > 0
 
@@ -127,17 +127,17 @@ def test_command_line(tmp_path):
 
 @needs_ocp
 @pytest.mark.skipif(importlib.util.find_spec("mcp") is None, reason="pip install mcp")
-def test_mcp_slicing_tools(tmp_path):
+def test_mcp_section_set_tools(tmp_path):
     from meshtools3d import mcp_server as M
     from meshtools3d.files import save_stl
     save_stl(_disc(), tmp_path / "disc.stl")
     M.open_mesh(str(tmp_path / "disc.stl"), name="disc")
-    text, img = M.slice_preview("disc", mode="rings", axis="Z", spacing=5)
+    text, img = M.section_set_preview("disc", mode="rings", axis="Z", spacing=5)
     assert "3 ring(s)" in text and img.data[:4] == b"\x89PNG"
-    text, _ = M.slice_preview("disc", mode="radial", axis="X", centre="middle", angle_step=90)
+    text, _ = M.section_set_preview("disc", mode="radial", axis="X", centre="middle", angle_step=90)
     assert "2 radial plane(s)" in text
-    res = M.export_slices_step("disc", str(tmp_path / "rings"), mode="rings", spacing=5)
+    res = M.export_section_set_step("disc", str(tmp_path / "rings"), mode="rings", spacing=5)
     assert (tmp_path / "rings.step").exists() and res.count("2 face(s)") == 3
     with pytest.raises(Exception, match="spacing must be more than 0"):
-        M.slice_preview("disc", mode="rings", spacing=0)
+        M.section_set_preview("disc", mode="rings", spacing=0)
     M.close_mesh("disc")

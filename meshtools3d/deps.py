@@ -20,7 +20,7 @@ SIZE_NOTE = {"OCP": "the CAD kernel for STEP files, about 60 MB",
 
 CORE = ["numpy", "scipy", "pyvista", "matplotlib"]
 GUI = ["pyvistaqt", "qtpy"]
-SLICE = ["shapely", "OCP"]
+SECTIONS = ["shapely", "OCP"]
 
 
 def _present(module):

@@ -1,5 +1,5 @@
 """
-3D Mesh Slice: cut a scan into STEP surfaces - flat slices every X mm, flat planes every
+3D Mesh Sections: cut a scan into STEP surfaces - flat sections every X mm, flat planes every
 X degrees around an axis, or cylindrical rings around an axis - with a live preview of
 where the cuts go and a full preview of the surfaces before exporting.
 """
@@ -12,7 +12,7 @@ from pyvistaqt import QtInteractor
 from qtpy import QtCore, QtGui, QtWidgets
 
 from .. import APP_URL, __version__
-from .. import slicing as SL
+from .. import section_sets as SL
 from ..files import MESH_FILTER, read_mesh
 from .common import (ButtonRow, RecentFiles, dropped_meshes, install_error_handler,
                      offer_install, run_and_exit)
@@ -20,7 +20,7 @@ from .spacemouse import SpaceMouseControl
 from .window import STRIP_STYLE
 from .worker import run_task
 
-APP_NAME = "3D Mesh Slice"
+APP_NAME = "3D Mesh Sections"
 MESH_COLOR = "#c9b48a"
 CUT_COLORS = ["#4fc3f7", "#ffb74d", "#81c784", "#e57373", "#ba68c8", "#fff176", "#4db6ac",
               "#f06292", "#9575cd", "#aed581"]
@@ -36,7 +36,7 @@ QUICK_START = """
     (use 3D Mesh Tools to level and position it first). You can also drag it onto the
     window.</li>
 <li><b>Choose the cuts</b> on the right:
-  <ul><li><b>Parallel slices</b> - flat slices square to the axis, every <i>spacing</i> mm.</li>
+  <ul><li><b>Parallel sections</b> - flat sections square to the axis, every <i>spacing</i> mm.</li>
   <li><b>Radial planes</b> - flat planes that contain the axis, every <i>angle</i> degrees
   (each plane cuts both sides, so 30&deg; gives 6 planes).</li>
   <li><b>Rings</b> - cylinders around the axis, every <i>spacing</i> mm of radius.</li></ul>
@@ -55,7 +55,7 @@ fits lines to straight runs and splines to curved ones, after a light smoothing 
 scan noise. <i>Straight segments</i> follows the outline points exactly.</p>
 <p>Where a cut crosses a hole in the scan its outline can't close, so it can't make a
 surface; it's exported as a curve instead and listed in the results.</p>
-<p>Claude can do the same through the MCP server (<tt>3dmeshslice.py --mcp</tt>).</p>
+<p>Claude can do the same through the MCP server (<tt>3dmeshsections.py --mcp</tt>).</p>
 """
 
 PANEL_STYLE = ("QWidget { background: #1f2023; color: #d6d8dc; }"
@@ -81,12 +81,12 @@ def _spin(lo, hi, value, step, decimals=3, suffix=""):
     return s
 
 
-class SliceWindow(QtWidgets.QMainWindow):
+class SectionsWindow(QtWidgets.QMainWindow):
     def __init__(self, path=None):
         super().__init__()
         self.resize(1500, 920)
         self.setWindowTitle(APP_NAME)
-        self.settings = QtCore.QSettings("3DMeshTools", "3DMeshSlice")
+        self.settings = QtCore.QSettings("3DMeshTools", "3DMeshSections")
         self.recent = RecentFiles(self.settings)
         self.mesh = None
         self.path = None
@@ -121,7 +121,7 @@ class SliceWindow(QtWidgets.QMainWindow):
         self._build_menus()
         self._load_settings()
         self._mode_changed()
-        self.slice_swatch.setEnabled(self.slice_mode.currentIndex() == 1)
+        self.section_swatch.setEnabled(self.section_mode.currentIndex() == 1)
         self.status("Open a scan to start.")
         if path:
             QtCore.QTimer.singleShot(0, lambda: self.open_path(path))
@@ -174,7 +174,7 @@ class SliceWindow(QtWidgets.QMainWindow):
         self.mode_btns = {}
         grp = QtWidgets.QButtonGroup(self)
         for key, text, tip in (
-                ("parallel", "Parallel slices", "Flat slices square to the axis, every X mm"),
+                ("parallel", "Parallel sections", "Flat sections square to the axis, every X mm"),
                 ("radial", "Radial planes", "Flat planes containing the axis, every X degrees"),
                 ("rings", "Rings (cylinders)", "Cylinders around the axis, every X mm of"
                                                " radius")):
@@ -281,20 +281,20 @@ class SliceWindow(QtWidgets.QMainWindow):
         self.show_outlines.toggled.connect(lambda _v: self.update_cuts())
         f.addRow(self.show_outlines)
         self.scan_color = self.settings.value("scan_color", MESH_COLOR)
-        self.slice_color = self.settings.value("slice_color", "#4fc3f7")
+        self.section_color = self.settings.value("section_color", "#4fc3f7")
         self.scan_swatch = self._swatch(g, self.scan_color, "Colour of the scan",
                                         lambda c: self._set_color("scan_color", c))
         f.addRow("Scan colour", self.scan_swatch)
         row = QtWidgets.QHBoxLayout()
-        self.slice_mode = QtWidgets.QComboBox(g)
-        self.slice_mode.addItems(["A colour for each cut", "All one colour:"])
-        self.slice_mode.setCurrentIndex(int(self.settings.value("slice_color_mode", 0)))
-        self.slice_mode.currentIndexChanged.connect(self._slice_mode_changed)
-        row.addWidget(self.slice_mode, 1)
-        self.slice_swatch = self._swatch(g, self.slice_color, "Colour of the slices",
-                                         lambda c: self._set_color("slice_color", c))
-        row.addWidget(self.slice_swatch)
-        f.addRow("Slices", row)
+        self.section_mode = QtWidgets.QComboBox(g)
+        self.section_mode.addItems(["A colour for each cut", "All one colour:"])
+        self.section_mode.setCurrentIndex(int(self.settings.value("section_color_mode", 0)))
+        self.section_mode.currentIndexChanged.connect(self._section_mode_changed)
+        row.addWidget(self.section_mode, 1)
+        self.section_swatch = self._swatch(g, self.section_color, "Colour of the sections",
+                                         lambda c: self._set_color("section_color", c))
+        row.addWidget(self.section_swatch)
+        f.addRow("Sections", row)
         v.addWidget(g)
 
         row = QtWidgets.QHBoxLayout()
@@ -347,14 +347,14 @@ class SliceWindow(QtWidgets.QMainWindow):
     def _set_color(self, key, color):
         setattr(self, key, color)
         self.settings.setValue(key, color)
-        if key == "slice_color" and self.slice_mode.currentIndex() == 0:
-            self.slice_mode.setCurrentIndex(1)        # picking a colour means "use it"
+        if key == "section_color" and self.section_mode.currentIndex() == 0:
+            self.section_mode.setCurrentIndex(1)        # picking a colour means "use it"
             return
         self._recolour()
 
-    def _slice_mode_changed(self, i):
-        self.settings.setValue("slice_color_mode", i)
-        self.slice_swatch.setEnabled(i == 1)
+    def _section_mode_changed(self, i):
+        self.settings.setValue("section_color_mode", i)
+        self.section_swatch.setEnabled(i == 1)
         self._recolour()
 
     def _recolour(self):
@@ -364,8 +364,8 @@ class SliceWindow(QtWidgets.QMainWindow):
 
     def cut_color(self, i):
         """Display colour of cut number i."""
-        if self.slice_mode.currentIndex() == 1:
-            return self.slice_color
+        if self.section_mode.currentIndex() == 1:
+            return self.section_color
         return CUT_COLORS[i % len(CUT_COLORS)]
 
     def _build_menus(self):
@@ -418,8 +418,8 @@ class SliceWindow(QtWidgets.QMainWindow):
     def on_about(self):
         QtWidgets.QMessageBox.about(
             self, f"About {APP_NAME}",
-            f"<h2>{APP_NAME} {__version__}</h2><p>Part of 3D Mesh Tools. Slices a scan into"
-            " STEP surfaces: flat slices, radial planes around an axis, or cylindrical"
+            f"<h2>{APP_NAME} {__version__}</h2><p>Part of 3D Mesh Tools. Cuts a scan into sections as"
+            " STEP surfaces: flat sections, radial planes around an axis, or cylindrical"
             " rings.</p>"
             f"<p><a href='{APP_URL}'>{APP_URL.split('//')[1]}</a></p>")
 
@@ -684,8 +684,8 @@ class SliceWindow(QtWidgets.QMainWindow):
                     meshes.append(m)
             if meshes:
                 allm = pv.merge(meshes)
-                if self.slice_mode.currentIndex() == 1:
-                    p.add_mesh(allm, color=self.slice_color, opacity=0.9, name="faces",
+                if self.section_mode.currentIndex() == 1:
+                    p.add_mesh(allm, color=self.section_color, opacity=0.9, name="faces",
                                reset_camera=False, render=False, specular=0.2,
                                ambient=0.45, diffuse=0.7, pickable=False)
                 else:
@@ -698,7 +698,7 @@ class SliceWindow(QtWidgets.QMainWindow):
         elif self.show_tools.isChecked() and self.cuts:
             size = 1.2 * self.mesh.length
             tools = [self._tool_mesh(self.cuts[i], size) for i in shown]
-            tool_c = self.slice_color if self.slice_mode.currentIndex() == 1 else "#9fd3ff"
+            tool_c = self.section_color if self.section_mode.currentIndex() == 1 else "#9fd3ff"
             p.add_mesh(pv.merge(tools), color=tool_c, opacity=0.15, name="tools",
                        reset_camera=False, render=False, pickable=False,
                        show_edges=False)
@@ -870,9 +870,9 @@ class SliceWindow(QtWidgets.QMainWindow):
         super().closeEvent(event)
 
 
-def run_slice_gui(path=None):
+def run_sections_gui(path=None):
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
     install_error_handler(APP_NAME)
-    win = SliceWindow(path)
+    win = SectionsWindow(path)
     win.show()
     return run_and_exit(app, win)
