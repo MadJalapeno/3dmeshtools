@@ -40,6 +40,13 @@ def _check_deps(gui):
 
 
 if __name__ == "__main__":
+    import multiprocessing
+
+    multiprocessing.freeze_support()   # packaged build: process-pool children start here
+    if sys.argv[1:2] == ["--worker"]:  # hidden: a helper process (see deps.worker_command)
+        from meshtools3d.deps import run_worker
+
+        sys.exit(run_worker(sys.argv[2:]))
     if "--mcp" in sys.argv[1:]:
         # the MCP conversation runs over stdin/stdout: never pause for input here
         import importlib.util

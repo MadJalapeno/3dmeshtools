@@ -22,6 +22,41 @@ CORE = ["numpy", "scipy", "pyvista", "matplotlib"]
 GUI = ["pyvistaqt", "qtpy"]
 SECTIONS = ["shapely", "OCP"]
 
+# Helper processes that the launchers run with the hidden "--worker NAME" option
+WORKERS = ("reduce", "compare")
+
+
+def frozen():
+    """True in a packaged (PyInstaller) build: there's no pip and no 'python -m'."""
+    return bool(getattr(sys, "frozen", False))
+
+
+def worker_command(name, *args):
+    """
+    Command line that runs helper process `name` ("reduce" or "compare") with `args`.
+    In a packaged build sys.executable is the program itself, so it's started again
+    with the hidden --worker option; otherwise as "python -m meshtools3d.NAME_worker".
+    """
+    if name not in WORKERS:
+        raise ValueError(f"unknown worker: {name}")
+    args = [str(a) for a in args]
+    if frozen():
+        return [sys.executable, "--worker", name, *args]
+    return [sys.executable, "-m", f"meshtools3d.{name}_worker", *args]
+
+
+def run_worker(argv):
+    """
+    Run a helper process for a launcher. argv is everything after "--worker":
+    [NAME, args...]. Returns the exit code.
+    """
+    if not argv or argv[0] not in WORKERS:
+        sys.stderr.write(f"--worker needs one of: {', '.join(WORKERS)}\n")
+        return 2
+    name = argv[0]
+    module = importlib.import_module(f"meshtools3d.{name}_worker")
+    return module.main([f"{name}_worker"] + list(argv[1:]))   # main() reads argv[1:]
+
 
 def _present(module):
     try:
@@ -46,7 +81,10 @@ def pip_names(modules):
 def install(modules, quiet=False):
     """pip install the packages for these modules into this Python. Returns True if they
     can all be imported afterwards. Tries a per-user install if the normal one isn't
-    allowed (e.g. Python installed for all users)."""
+    allowed (e.g. Python installed for all users). A packaged build can't install
+    anything: returns False."""
+    if frozen():
+        return False
     pkgs = pip_names(modules)
     base = [sys.executable, "-m", "pip", "install", "--disable-pip-version-check"]
     if quiet:
@@ -67,7 +105,10 @@ def ensure(modules, app_name, ask=input):
     """
     Make sure the modules are installed: if some aren't, say which, offer to install them
     and do it. Returns True when everything is there. For console launchers.
+    A packaged build ships what it ships: nothing to check or install, returns True.
     """
+    if frozen():
+        return True
     need = missing(modules)
     if not need:
         return True

@@ -70,10 +70,10 @@ def meshlab_available():
 
 def reduce_command(in_npz, out_npz, target, method="vtk", keep_edges=True):
     """Command line that runs a reduction in its own process (see reduce_worker)."""
-    import sys
+    from .deps import worker_command
 
-    return [sys.executable, "-m", "meshtools3d.reduce_worker", str(in_npz), str(out_npz),
-            str(int(target)), method, "1" if keep_edges else "0"]
+    return worker_command("reduce", in_npz, out_npz, int(target), method,
+                          "1" if keep_edges else "0")
 
 
 def worker_env():

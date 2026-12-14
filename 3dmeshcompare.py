@@ -39,6 +39,13 @@ def _check_deps(gui):
 
 
 if __name__ == "__main__":
+    import multiprocessing
+
+    multiprocessing.freeze_support()   # packaged build: process-pool children start here
+    if sys.argv[1:2] == ["--worker"]:  # hidden: a helper process (see deps.worker_command)
+        from meshtools3d.deps import run_worker
+
+        sys.exit(run_worker(sys.argv[2:]))
     batch_flags = {"--align", "--report", "--save-aligned", "--csv", "--help", "-h",
                    "--version"}
     gui = not any(a.split("=")[0] in batch_flags for a in sys.argv[1:])

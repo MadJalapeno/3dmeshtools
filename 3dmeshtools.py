@@ -53,6 +53,13 @@ def _run_mcp():
 
 
 if __name__ == "__main__":
+    import multiprocessing
+
+    multiprocessing.freeze_support()   # packaged build: process-pool children start here
+    if sys.argv[1:2] == ["--worker"]:  # hidden: a helper process (see deps.worker_command)
+        from meshtools3d.deps import run_worker
+
+        sys.exit(run_worker(sys.argv[2:]))
     if "--mcp" in sys.argv[1:]:
         _run_mcp()
         sys.exit(0)

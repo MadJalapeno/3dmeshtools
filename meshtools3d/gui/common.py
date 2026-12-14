@@ -349,6 +349,10 @@ def offer_install(parent, modules, app_name, why):
     need = deps.missing(modules)
     if not need:
         return True
+    if deps.frozen():                                  # a packaged build has no pip
+        QtWidgets.QMessageBox.information(
+            parent, app_name, f"{why} isn't included in this build of 3D Mesh Tools.")
+        return False
     names = deps.pip_names(need)
     notes = [f"{n} ({deps.SIZE_NOTE[m]})" if m in deps.SIZE_NOTE else n
              for m, n in zip(need, names)]

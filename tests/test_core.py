@@ -585,3 +585,23 @@ def test_dependency_check_offers_install(monkeypatch, capsys):
     assert deps.ensure(["no_such_module_xyz"], "Test", ask=lambda q: "")   # Enter = yes
     assert calls == [["no_such_module_xyz"]]
     assert deps.ensure(["numpy"], "Test", ask=lambda q: 1 / 0)             # nothing to ask
+
+
+def test_worker_command_normal_and_packaged(monkeypatch):
+    """Helper processes run as 'python -m' normally, and as the program itself with the
+    hidden --worker option in a packaged build (where sys.executable is the app)."""
+    import sys
+
+    from meshtools3d import deps
+    from meshtools3d.reduce import reduce_command
+
+    assert deps.worker_command("compare", "a.npz", 3) == [
+        sys.executable, "-m", "meshtools3d.compare_worker", "a.npz", "3"]
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    assert reduce_command("in.npz", "out.npz", 1000, "vtk", True) == [
+        sys.executable, "--worker", "reduce", "in.npz", "out.npz", "1000", "vtk", "1"]
+    assert deps.ensure(["no_such_module_xyz"], "Test") is True     # nothing to install
+    assert deps.install(["no_such_module_xyz"]) is False
+    assert deps.run_worker(["nope"]) == 2
+    with pytest.raises(ValueError):
+        deps.worker_command("nope")

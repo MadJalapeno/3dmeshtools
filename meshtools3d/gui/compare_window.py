@@ -17,6 +17,7 @@ from .. import APP_URL, __version__
 from .. import compare as C
 from .. import section as S
 from ..files import MESH_FILTER, output_paths, read_mesh, save_matrix, save_stl
+from ..deps import worker_command
 from ..reduce import worker_env
 from ..report import (build_html, colour_limit, draw_histogram, extreme_labels, histogram_png,
                       render_views)
@@ -1413,8 +1414,8 @@ class CompareWindow(QtWidgets.QMainWindow):
                  refine=self.refine_after_pairs.isChecked(), keep=self.keep / 100.0)
         label = {"auto": "Automatic best fit", "refine": "Refining the fit",
                  "pairs": "Aligning on the point pairs", "asis": "Comparing as loaded"}[mode]
-        res = run_process(self, label, [sys.executable, "-m", "meshtools3d.compare_worker",
-                                        str(job), str(out)], env=worker_env(), title=APP_NAME)
+        res = run_process(self, label, worker_command("compare", job, out),
+                          env=worker_env(), title=APP_NAME)
         job.unlink(missing_ok=True)
         if res is None:
             self.pick_mode = None
