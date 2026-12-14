@@ -62,6 +62,14 @@ def log_path():
     return Path.home() / "3dmeshtools-errors.log"
 
 
+def set_app_icon(app):
+    """The suite's icon (meshtools3d/icon.png) on every window: title bar, taskbar,
+    Alt+Tab. Quietly does nothing if the file is missing."""
+    icon = Path(__file__).resolve().parent.parent / "icon.png"
+    if icon.exists():
+        app.setWindowIcon(QtGui.QIcon(str(icon)))
+
+
 def install_error_handler(app_name):
     """
     Any error inside the window is shown in a dialog and appended to a log file in your

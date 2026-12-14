@@ -23,7 +23,7 @@ from ..report import (build_html, colour_limit, draw_histogram, extreme_labels, 
                       render_views)
 from .spacemouse import SpaceMouseControl
 from .common import (ButtonRow, RecentFiles, ask_job, dropped_meshes, edit_branding,
-                     install_error_handler, load_branding, run_and_exit)
+                     install_error_handler, load_branding, run_and_exit, set_app_icon)
 from .window import STRIP_STYLE
 from .worker import run_process, run_task
 
@@ -1546,6 +1546,7 @@ class CompareWindow(QtWidgets.QMainWindow):
 
 def run_compare_gui(ref=None, test=None):
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+    set_app_icon(app)
     install_error_handler(APP_NAME)
     win = CompareWindow(ref, test)
     win.show()

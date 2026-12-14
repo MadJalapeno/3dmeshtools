@@ -15,7 +15,7 @@ from .. import APP_URL, __version__
 from .. import section_sets as SL
 from ..files import MESH_FILTER, read_mesh
 from .common import (ButtonRow, RecentFiles, dropped_meshes, install_error_handler,
-                     offer_install, run_and_exit)
+                     offer_install, run_and_exit, set_app_icon)
 from .spacemouse import SpaceMouseControl
 from .window import STRIP_STYLE
 from .worker import run_task
@@ -872,6 +872,7 @@ class SectionsWindow(QtWidgets.QMainWindow):
 
 def run_sections_gui(path=None):
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+    set_app_icon(app)
     install_error_handler(APP_NAME)
     win = SectionsWindow(path)
     win.show()
