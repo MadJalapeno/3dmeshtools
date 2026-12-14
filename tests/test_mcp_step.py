@@ -120,6 +120,45 @@ def test_mcp_tools_directly(tmp_path):
 
 
 @needs_mcp
+def test_mcp_changing_a_mesh_clears_every_comparison_that_uses_it(tmp_path):
+    """Moving, undoing, re-opening or closing a mesh must forget all comparisons made with
+    it - as the reference of several parts, and as a part that is also a reference -
+    so no stale deviation is ever shown against the changed mesh."""
+    from meshtools3d import files
+    from meshtools3d import mcp_server as M
+    for name in ("ref", "a", "b"):
+        files.save_stl(_box(), tmp_path / f"{name}.stl")
+        M.open_mesh(str(tmp_path / f"{name}.stl"))
+
+    def compare_all():
+        M.compare_meshes("ref", "a", align="as_is")
+        M.compare_meshes("ref", "b", align="as_is")
+        assert set(M.S.compared) == {"a", "b"}
+
+    try:
+        compare_all()                                   # two parts against one reference
+        out = M.transform_mesh("ref", translate=[1, 0, 0])
+        assert M.S.compared == {} and "'a', 'b'" in out
+        compare_all()
+        out = M.undo("ref")
+        assert M.S.compared == {} and "'a', 'b'" in out
+        compare_all()
+        M.open_mesh(str(tmp_path / "ref.stl"))          # re-opened under the same name
+        assert M.S.compared == {}
+        compare_all()
+        M.close_mesh("ref")
+        assert M.S.compared == {}
+
+        M.compare_meshes("b", "a", align="as_is")       # 'a' is a part here...
+        M.compare_meshes("a", "b", align="as_is")       # ...and a reference here
+        out = M.transform_mesh("a", translate=[0, 1, 0])
+        assert M.S.compared == {} and "Its comparison" in out and "'b'" in out
+    finally:
+        for name in list(M.S.meshes):
+            M.close_mesh(name)
+
+
+@needs_mcp
 def test_mcp_over_stdio(tmp_path):
     """The real thing: start the server with the launcher and talk MCP to it."""
     import asyncio

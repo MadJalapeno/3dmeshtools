@@ -101,13 +101,27 @@ def _set(name, mesh, keep_previous=True):
     if keep_previous:
         entry["previous"] = entry["mesh"]
     entry["mesh"] = mesh
+    return _invalidate(name)
+
+
+def _invalidate(name):
+    """
+    Forget every comparison that a change to mesh `name` makes stale: its own (as the
+    compared part) and those of any parts compared against it (as the reference).
+    Returns a note for the tool's reply, or "".
+    """
+    notes = []
     if S.compared.pop(name, None) is not None:
-        return "  (Its comparison was cleared - run compare_meshes again if needed.)"
-    for part, c in list(S.compared.items()):
-        if c["ref"] == name:
-            del S.compared[part]
-            return f"  (The comparison of '{part}' against it was cleared.)"
-    return ""
+        notes.append("Its comparison was cleared")
+    parts = [p for p, c in S.compared.items() if c["ref"] == name]
+    for part in parts:
+        del S.compared[part]
+    if parts:
+        names = ", ".join(f"'{p}'" for p in parts)
+        notes.append(f"the comparison of {names} against it was cleared")
+    if not notes:
+        return ""
+    return "  (" + "; ".join(notes) + " - run compare_meshes again if needed.)"
 
 
 def _view_mesh(name, use_compared=True):
@@ -211,9 +225,9 @@ def open_mesh(path: str, name: str = "") -> str:
     mesh = read_mesh(str(p))
     name = name or p.stem
     S.meshes[name] = {"mesh": mesh, "path": str(p), "previous": None}
-    S.compared.pop(name, None)
+    extra = _invalidate(name)
     S.folder = p.parent
-    return "Opened " + _summary(name)
+    return "Opened " + _summary(name) + extra
 
 
 @tool
@@ -245,9 +259,7 @@ def close_mesh(name: str) -> str:
     """Forget a mesh (frees memory)."""
     _get(name)
     del S.meshes[name]
-    S.compared.pop(name, None)
-    for part in [k for k, c in S.compared.items() if c["ref"] == name]:
-        del S.compared[part]
+    _invalidate(name)
     return f"Closed '{name}'."
 
 
@@ -258,8 +270,7 @@ def undo(name: str) -> str:
     if entry["previous"] is None:
         return f"Nothing to undo for '{name}'."
     entry["mesh"], entry["previous"] = entry["previous"], None
-    S.compared.pop(name, None)
-    return "Undone. " + _summary(name)
+    return "Undone. " + _summary(name) + _invalidate(name)
 
 
 # ---------------------------------------------------------------------------------------
