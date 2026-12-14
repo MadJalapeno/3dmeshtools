@@ -347,13 +347,13 @@ class AlignWindow(QtWidgets.QMainWindow):
         box.exec_() if hasattr(box, "exec_") else box.exec()
 
     def on_about(self):
-        import vtk
         from qtpy import API_NAME, QT_VERSION
 
+        vtk_version = ".".join(map(str, pv.vtk_version_info))
         html = (f"<h2>{APP_NAME} {__version__}</h2>{ABOUT_BODY}"
                 f"<p><a href='{APP_URL}'>{APP_URL.split('//')[1]}</a></p>"
                 f"<p style='color:gray'>Python {platform.python_version()} &nbsp;·&nbsp; "
-                f"PyVista {pv.__version__} &nbsp;·&nbsp; VTK {vtk.vtkVersion.GetVTKVersion()}"
+                f"PyVista {pv.__version__} &nbsp;·&nbsp; VTK {vtk_version}"
                 f" &nbsp;·&nbsp; {API_NAME} / Qt {QT_VERSION} &nbsp;·&nbsp;"
                 f" NumPy {np.__version__}</p>")
         QtWidgets.QMessageBox.about(self, f"About {APP_NAME}", html)

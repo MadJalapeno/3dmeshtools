@@ -32,7 +32,7 @@ def vertex_deviation(reference, current, task=None):
     hold the VTK filter so it can be aborted.
     """
     import pyvista as pv
-    import vtk
+    from vtkmodules.vtkFiltersGeneral import vtkDistancePolyDataFilter
 
     ids = _ids(reference, current)
     cur = np.asarray(current.points, float)
@@ -51,7 +51,7 @@ def vertex_deviation(reference, current, task=None):
         probe = pv.PolyData(cur[rest]) if not rest.all() else current
         if rest.all() and probe.n_cells == 0:
             probe = pv.PolyData(cur)
-        alg = vtk.vtkDistancePolyDataFilter()
+        alg = vtkDistancePolyDataFilter()
         alg.SetInputData(0, probe)
         alg.SetInputData(1, reference)
         alg.SignedDistanceOn()

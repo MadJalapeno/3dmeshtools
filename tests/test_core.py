@@ -522,8 +522,8 @@ def test_spacemouse_reports():
 
 
 def _front_camera():
-    import vtk
-    cam = vtk.vtkCamera()
+    from vtkmodules.vtkRenderingCore import vtkCamera
+    cam = vtkCamera()
     cam.SetPosition(0, -10, 0)       # looking along +Y, Z up: screen right = +X
     cam.SetFocalPoint(0, 0, 0)
     cam.SetViewUp(0, 0, 1)

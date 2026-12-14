@@ -23,9 +23,9 @@ def make_decimator(mesh, target_triangles, keep_edges=True):
     triangles where the surface is flattest first, so detail is kept where it matters.
     Returned unrun so callers can run it in a thread and watch/abort it.
     """
-    import vtk
+    from vtkmodules.vtkFiltersCore import vtkQuadricDecimation
 
-    alg = vtk.vtkQuadricDecimation()
+    alg = vtkQuadricDecimation()
     alg.SetInputData(mesh)
     alg.SetTargetReduction(1.0 - target_triangles / mesh.n_cells)
     alg.VolumePreservationOn()
