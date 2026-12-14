@@ -98,6 +98,7 @@ meshtools3d/
                         dialogs.py, worker.py, spacemouse.py, text.py, common.py (recent
                         files, drag and drop, report branding)
 tests/                  python -m pytest tests
+packaging/              the Windows installer (PyInstaller + Inno Setup): see below
 ```
 
 ## Development
@@ -111,3 +112,30 @@ RUN_GUI_TESTS=1 python -m pytest tests -m gui   # also open the real windows (ne
 Every push runs the tests on GitHub Actions (`.github/workflows/tests.yml`): the core tests
 on Windows, macOS and Linux with Python 3.10 and 3.13, a pyflakes check, and a smoke test
 that opens both windows on Linux under a virtual display.
+
+## Building the Windows installer
+
+One `setup.exe` installs the whole suite - 3D Mesh Tools, 3D Mesh Compare, 3D Mesh Sections
+and the command-line program `3dmeshtools-cli.exe` (batch use and `--mcp`) - with a
+Start-menu shortcut for each and an uninstaller. Users need no Python.
+
+```
+py -3.13 -m venv .venv-build
+.venv-build\Scripts\python -m pip install -r packaging/requirements-build.txt
+winget install --id JRSoftware.InnoSetup -e --scope user      # once: Inno Setup 6
+
+.venv-build\Scripts\python packaging/build.py --installer      # -> dist\installer\
+.venv-build\Scripts\python packaging/smoke.py --installer dist\installer\3DMeshTools-<version>-setup.exe
+```
+
+`smoke.py` installs the setup.exe into a temporary folder, does real work with every
+program (reduce, compare with a report, STEP rings, MCP, the windows start), checks the
+icons, then uninstalls it. Run it before every release: the build lists some VTK modules
+by hand (`packaging/app.spec`), so upgrading VTK or PyVista can need an addition there.
+
+- `packaging/app.spec` - what goes into the build, and why the big libraries aren't
+  collected whole (that made it 1.4 GB)
+- `packaging/installer.iss` - the installer (Inno Setup). Its `AppId` must never change.
+- `packaging/make_icons.py` - makes `icon.ico`, `icon.icns` and `meshtools3d/icon.png`
+  from `packaging/icon.svg`
+- The installer isn't code-signed yet, so Windows SmartScreen warns before running it.

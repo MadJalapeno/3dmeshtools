@@ -1,0 +1,25 @@
+# The build environment for the packaged programs and the Windows installer, pinned to
+# the versions the last build was made and smoke-tested with. Use Python 3.12 or 3.13:
+#   py -3.13 -m venv .venv-build
+#   .venv-build\Scripts\python -m pip install -r packaging/requirements-build.txt
+# Upgrading any of these (VTK and PyVista especially) can change what has to be listed in
+# app.spec: rebuild and run packaging/smoke.py before releasing.
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
+numpy==2.5.5
+scipy==1.18.1
+vtk==9.6.2
+pyvista==0.49.3
+pyvistaqt==0.14.1
+PySide6==6.12.1
+QtPy==2.4.3
+matplotlib==3.11.2
+pillow==13.0.0
+shapely==2.2.0
+cadquery-ocp==8.0.1.1.0
+pymeshlab==2025.7.post1
+hidapi==0.16.0
+mcp==2.3.0
+# for the tests and checks
+pytest==9.2.0
+pyflakes==4.1.0
